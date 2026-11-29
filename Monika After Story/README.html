@@ -1,6 +1,7 @@
-<html>
+<html lang="ru">
 <head>
-<title>Doki Doki Literature Club! Readme</title>
+<meta charset="utf-8">
+<title>Справка MonikaModDev-Ru</title>
 <style>
 BODY {
   width: 100%;
@@ -58,138 +59,49 @@ p {
 <div class="content">
 <div class="banner-divider"></div>
 <div class="inner-content">
-  <h1>Monika After Story</h1>
-  <h2>Disclaimer</h2>
-  <p><em>
-    Monika After Story is a Doki Doki Literature Club fan game that is not affiliated with Team Salvato. It is designed to be played only after the official game has been completed. You can download Doki Doki Literature Club at: <a href=http://ddlc.moe>http://ddlc.moe</a>
-  </em></p>
-  <h2>Installation</h2>
-  <p>
-    The files in Monika After Story alter Doki Doki Literature Club. You must have an installation of DDLC, which can be downloaded for free from <a href=http://ddlc.moe>http://ddlc.moe</a>.
-  </p>
-  <p>
-    To install, extract the files from the Monika After Story zip archive to the DDLC folder (the folder that contains <tt>DDLC.exe</tt>. Opening Doki Doki Literature Club will now load with all of the modified files.
-  </p>
-  <p>
-    If you are running DDLC on Steam, you can access the game files by right-clicking the game in your Library, then selecting <tt>Properties</tt>. In the <tt>Local Files</tt> tab, click the <tt>Browse local files...</tt> button. This will open a window with the game directory.
-  </p>
-  <p>
-    Mac users can access the game directory by right-clicking on the DDLC application and selecting <tt>Show Package Contents</tt>. Then, the game directory can be found in <tt>Contents/Resources/autorun</tt>.
-  </p>
-  <p>
-    To uninstall this mod, simply delete all added files in the <tt>game</tt> directory.
-  </p>
-  <h2>Basic Help</h2>
-  <p>
-    To advance through the game, <tt>left-click</tt> or press the <tt>space</tt> or <tt>enter</tt> keys. When at a menu,
-    <tt>left-click</tt> to make a choice, or use the arrow keys to select a choice and <tt>enter</tt> to activate it.
-  </p>
+  <h1>MonikaModDev-Ru</h1>
+  <h2>Об игре</h2>
+  <p>MonikaModDev-Ru — русскоязычный форк Monika After Story, неофициального фанатского мода Doki Doki Literature Club. Эта справка входит в состав пакета форка. Сначала пройдите оригинальную игру. Официальный сайт DDLC — <a href="https://ddlc.moe">ddlc.moe</a>.</p>
+  <p>Пакет работает поверх бесплатной DDLC и содержит мод, а не саму игру. Форк не связан с Team Salvato.</p>
+  <blockquote lang="en">
+    Monika After Story is a Doki Doki Literature Club fan game that is not affiliated with Team Salvato. It is designed to be played only after the official game has been completed. You can download Doki Doki Literature Club at: <a href="http://ddlc.moe">http://ddlc.moe</a>
+  </blockquote>
 
-  <h3>Game Menu</h3>
-  <p>
-    When playing a game, press the <tt>escape</tt> key to enter the game menu. The game menu
-    gives the following choices:
-  </p>
+  <h2>Установка форка</h2>
+  <p>Готового установщика или архива MonikaModDev-Ru пока нет. Пакет собирается из исходников форка; порядок сборки описан в <tt>README.md</tt> репозитория. Для установки нужна отдельная чистая копия DDLC: распакуйте содержимое собранного архива в её каталог <tt>game</tt> и запустите игру из этой копии. Исходники из Git предназначены для разработки и не являются готовым пакетом.</p>
+  <p>В Steam откройте свойства или меню управления игрой в библиотеке и выберите просмотр локальных файлов. Для старой версии macOS без Steam каталог <tt>Contents/Resources/autorun</tt> внутри приложения. Для удаления мода удалите добавленные им файлы из каталога <tt>game</tt>. Сохранения находятся отдельно от файлов установки.</p>
 
+  <h2>Отношение к оригинальному MAS</h2>
+  <p>MonikaModDev-Ru — форк, а не переиздание оригинала. Сведения этой справки относятся к пакету форка и не описывают установку оригинального мода. Готовые пакеты оригинального Monika After Story публикуются в <a href="https://github.com/Monika-After-Story/MonikaModDev/releases">релизах оригинала</a>; их установка не заменяет установку форка и наоборот.</p>
+
+  <h2>Управление</h2>
+  <p>Левый щелчок, <tt>Enter</tt> и <tt>Space</tt> продолжают диалог. В меню стрелки перемещают выбор, а левый щелчок или <tt>Enter</tt> его подтверждают. <tt>Esc</tt> открывает игровое меню или возвращает из него в игру. Состав меню зависит от версии. Унаследованные пункты DDLC включали возврат, слоты сохранения и загрузки, настройки показа, текста, пропуска, автоперехода и громкости, главное меню и выход.</p>
   <dl>
-    <dt>Return</dt>
-    <dd>Returns to the game.</dd>
-    <dt>Save Game</dt>
-    <dd>Allows you to save a game by clicking on a save slot.</dd>
-    <dt>Load Game</dt>
-    <dd>Allows you to load a game by clicking on a save slot. Clicking on "Auto" accesses the automatic save slots.</dd>
-    <dt>Preferences</dt>
-    <dd>
-      Changes the game preferences (options/configuration):
-      <dl>
-        <dt>Display</dt>
-        <dd>Switches between fullscreen and windowed mode.</dd>
-        <dt>Text Speed</dt>
-        <dd>Controls the rate at which text displays. The further to the right this slider is, the faster the text
-          will display. All the way to the right causes text to be shown instantly.</dd>
-        <dt>Skip - Unseen Text</dt>
-        <dd>Chooses between skipping messages that have been already seen (in any play through the game), and
-          skipping all messages.</dd>
-        <dt>Skip - After Choices</dt>
-        <dd>Controls if skipping stops upon reaching a menu.</dd>
-        <dt>Auto-Forward Time</dt>
-        <dd>Controls automatic advance. The further to the left this slider is, the shorter the amount of time
-          before the game advances. All the way to the right means text will never auto-forward.</dd>
-        <dt>Music and Sound Volume</dt>
-        <dd>Controls the volume of the Music and Sound effect channels, respectively. The further to the
-          right these are, the louder the volume.</dd>
-      </dl>
-    </dd>
-    <dt>Main Menu</dt>
-    <dd>Returns to the main menu, ending the current game.</dd>
-    <dt>Quit</dt>
-    <dd>Exits the game; the game will be closed and ended.</dd>
+    <dt><tt>Ctrl</tt>, правый щелчок или <tt>H</tt>, <tt>F</tt></dt>
+    <dd>В унаследованном управлении Ren’Py эти клавиши отвечали за пропуск, скрытие текста и переключение полноэкранного режима.</dd>
+    <dt><tt>S</tt>, <tt>Alt-M</tt> или <tt>Command-H</tt>, <tt>Alt-F4</tt> или <tt>Command-Q</tt></dt>
+    <dd>Снимок экрана <tt>screenshotxxxx.png</tt>, скрытие окна или выход соответственно. <tt>Delete</tt> удаляет выбранный слот в меню, если оно доступно.</dd>
+    <dt><tt>M</tt>, <tt>T</tt>, <tt>P</tt></dt>
+    <dd>Меню музыки, разговора и игр, когда они доступны.</dd>
+    <dt><tt>Shift+M</tt>, <tt>-</tt>, <tt>+</tt></dt>
+    <dd>Выключить музыку, уменьшить или увеличить громкость.</dd>
   </dl>
 
-  <h3>Key and Mouse Bindings</h3>
-  <dl>
-    <dt>Left-click, Enter</dt>
-    <dd>Advances through the game, activates menu choices, buttons, and sliders.</dd>
-    <dt>Space</dt>
-    <dd>Advances through the game, but does not activate choices.</dd>
-    <dt>Arrow Keys</dt>
-    <dd>Navigates between menu choices, buttons, and sliders.</dd>
-    <dt>Ctrl</dt>
-    <dd>Causes skipping to occur while the ctrl key is held down.</dd>
-    <dt>Escape</dt>
-    <dd>Enters the game menu. When in the game menu, returns to the game.</dd>
-    <dt>Right-click, H</dt>
-    <dd>Hides the text window and other transient displays.</dd>
-    <dt>F</dt>
-    <dd>Toggles fullscreen mode</dd>
-    <dt>S</dt>
-    <dd>Takes a screenshot, saving it in a file named screenshotxxxx.png, where xxxx is a serial number.</dd>
-    <dt>Alt-M, Command-H</dt>
-    <dd>Hides (iconifies) the window.</dd>
-    <dt>Alt-F4, Command-Q</dt>
-    <dd>Quits the game.</dd>
-    <dt>Delete</dt>
-    <dd>When a save slot is selected, deletes that save slot.</dd>
-      <dt>M</dt>
-      <dd>Opens the Music Menu, when available</dd>
-      <dt>T</dt>
-      <dd>Opens Talk dialogue box, when available</dd>
-      <dt>P</dt>
-      <dd>Opens Play game menu, when available</dd>
-      <dt>Shift+M</dt>
-      <dd>Mutes the music</dd>
-      <dt>- (minus)</dt>
-      <dd>Decreases music volume</dd>
-      <dt>+ (plus)</dt>
-      <dd>Increases music volume</dd>
-  </dl>
+  <h2>Состояние</h2>
+  <p>При первом запуске мод ищет сохранения DDLC и, если находит, предлагает их импорт. Импорт и состояние мода описаны для конкретной версии. Для MAS данные между сессиями хранятся в <tt>persistent</tt>. Перед восстановлением сохраните свою резервную копию и проверьте путь и версию. На Windows каталог по умолчанию для MAS — <tt>%APPDATA%\RenPy\Monika After Story</tt>, а поиск сохранений DDLC идёт отдельно по <tt>%APPDATA%\RenPy\</tt>. Не публикуйте сохранения или ключи вместе с отчётами.</p>
 
-  <h2>Loading and Deleting Save Data</h2>
-  <p>
-    Some mods may offer the option to load some or all of your data from a previous Doki Doki Literature Club playthrough. If so, that option will be presented on the first load of the game, after the initial content warning and disclaimer.
-  </p>
-  <p>
-    If you do choose to load previous data, the original Doki Doki Literature Club save data will not be changed.
-  </p>
-  <p>
-    In some cases, you may want to delete your save data to start the game completely over. To do this, delete the <tt>persistent</tt> file for this mod. Follow <a href="https://www.renpy.org/wiki/renpy/doc/FAQ#Where_does_Ren.27Py_store_my_save_games_and_persistent_data.3F">this link</a> to learn where this data is stored on your system.
-  </p>
-  <p>
-    Deleting save data for a mod will not alter or delete original save data from Doki Doki Literature Club.
-  </p>
-  <h2>Legal Notice</h2>
-  <p>
-    This program contains free software licensed under a number of licenses, including the GNU Lesser Public License. A
-    complete list of software is available at <a href="http://www.renpy.org/doc/html/license.html">http://www.renpy.org/doc/html/license.html</a>.
-  </p>
-  <p>
-    This mod is a fan work. Doki Doki Literature Club and all related characters and assets are the property of Team Salvato. Intellectual property in this mod is used in accordance with Team Salvato's Intellectual Property Guidelines, which can be found at <a href="http://teamsalvato.com/ip-guidelines/">http://teamsalvato.com/ip-guidelines/</a>.
-  </p>
+  <h2>Правовые сведения</h2>
+  <p>Ren’Py включает свободное программное обеспечение с разными условиями лицензирования. DDLC, его персонажи и оригинальные материалы принадлежат Team Salvato. Перед использованием материалов сверьтесь с <a href="https://teamsalvato.com/ip-guidelines">действующими правилами Team Salvato</a>.</p>
+  <div lang="en">
+    <p>This program contains free software licensed under a number of licenses, including the GNU Lesser Public License. A
+       complete list of software is available at <a href="http://www.renpy.org/doc/html/license.html">http://www.renpy.org/doc/html/license.html</a>.</p>
+    <p>This mod is a fan work. Doki Doki Literature Club and all related characters and assets are the property of Team Salvato. Intellectual property in this mod is used in accordance with Team Salvato's Intellectual Property Guidelines, which can be found at <a href="http://teamsalvato.com/ip-guidelines/">http://teamsalvato.com/ip-guidelines/</a>.</p>
+  </div>
 </div>
 <div class="banner-divider"></div>
 </div>
-</body>
 <footer>
-  <p>This mod was produced using the <a href="https://github.com/therationalpi/DDLCModTemplate">DDLC Mod Template</a>.</d>
+  <p>Оригинальный мод создан с использованием <a href="https://github.com/therationalpi/DDLCModTemplate">DDLC Mod Template</a>.</p>
 </footer>
+</body>
 </html>

@@ -1,130 +1,47 @@
-![Monika After Story](https://github.com/Monika-After-Story/MonikaModDev/blob/master/Monika%20After%20Story/game/mod_assets/menu_new.png?raw=True)
+# MonikaModDev-Ru
 
-# Monika After Story (MAS)
-Monika After Story is a mod for the free game [Doki Doki Literature Club](https://www.ddlc.moe) from [Team Salvato](http://teamsalvato.com/). MAS builds on Act 3 to create a simulator of your eternal life with Monika, featuring new events, handlers, and metacommentary!
+MonikaModDev-Ru — форк Monika After Story для бесплатной Doki Doki Literature Club (DDLC). Он продолжает третий акт: можно возвращаться в комнату Моники, разговаривать с ней, отмечать праздники и играть вместе. Здесь ведётся разработка форка и его русскоязычной документации. Перевод игровых диалогов в эту работу пока не входит.
 
-Please check the [Releases](http://www.monikaafterstory.com/releases.html) page for the latest stable build.
+![Логотип Monika After Story](Monika%20After%20Story/game/mod_assets/menu_new.png)
 
-If you would like to make your own mod like this one, check out our sister project: the [DDLCModTemplate](https://github.com/therationalpi/DDLCModTemplate).
+## Как установить MonikaModDev-Ru на Windows
 
-### Installation
+Готового установщика или архива форка пока нет. Для локальной установки нужен ZIP, собранный из исходников MonikaModDev-Ru. Ниже порядок подготовки по конфигурации проекта. Сборку и запуск на Windows ещё предстоит проверить.
 
-1. Navigate to the [releases page](http://www.monikaafterstory.com/releases.html).
+1. Подготовьте отдельную чистую копию бесплатной DDLC. Мод рассчитан на прохождение после финала оригинальной игры. [Сайт DDLC](https://ddlc.moe/)
+2. Скачайте исходники форка из ветки `personal/stable`.
 
-2. Click the link for your OS.
+   ```powershell
+   git clone --branch personal/stable --single-branch https://github.com/FlandreXXX/MonikaModDev-Ru.git
+   ```
 
-3. Once downloaded, run the installer and follow the prompts.
-    * If the installer doesn't work on your system, see the manual install steps below.
+3. Для сборки подготовьте SDK Ren’Py **6.99.12.4** и отдельную рабочую копию каталога `Monika After Story/` из клона. Из своей установки DDLC поместите `audio.rpa`, `images.rpa`, `scripts.rpa` и `fonts.rpa` в `game/` рабочей копии. Эти файлы нужны проекту при запуске. [SDK Ren’Py](https://www.renpy.org/release/6.99.12) · [Проверка архивов в исходниках](Monika%20After%20Story/game/splash.rpy)
+4. В лаунчере SDK выберите подготовленный проект и в разделе **Build Distributions** выберите пакет **DDLC Compatible Mod**. Проект задаёт его как ZIP со скомпилированными сценариями и ресурсами мода. [Конфигурация пакета](Monika%20After%20Story/game/options.rpy)
+5. Распакуйте содержимое собранного ZIP в папку с `DDLC.exe` отдельной чистой копии DDLC. Файлы мода должны попасть в её каталог `game/`. Запустите `DDLC.exe` из этой копии.
 
-4. Running DDLC will now load the Monika After Story Mod.
+При тестировании изолируйте две поверхности состояния игры, а не только каталог MAS. Запись идёт в `%APPDATA%\RenPy\Monika After Story`, а при первом запуске мод дополнительно ищет сохранения DDLC в общем каталоге `%APPDATA%\RenPy\` независимо от того, из какой копии игры он запущен. Отдельная копия игры и отдельный каталог сохранений MAS личный профиль не защищают, а отказ от импорта не отменяет поиск. [Рабочая среда Windows](.codex/context/windows.md) · [Сохранения](.codex/context/persistence.md)
 
-### Manual Install
+## Что есть в форке
 
-**Only follow these steps if the installer doesn't run on your system**
+- **Разговоры и события.** Моника сама заводит беседы, можно выбрать тему, рассказать о своём настроении, отметить праздник или годовщину.
+- **Игры и музыка.** Понг, шахматы, «Виселица», NOU, пианино и музыкальное меню.
+- **Подарки и внешний вид.** Монике можно дарить подарки и открывать одежду, причёски и аксессуары. [Наборы спрайтов в репозитории](spritepacks/)
 
-1. Navigate to the [releases page](http://www.monikaafterstory.com/releases.html).
+## Как помочь проекту
 
-2. Click the desired **Zips** link. This will download a zip file to your system.
+Ошибки и предложения по MonikaModDev-Ru можно оставить в [задачах форка](https://github.com/FlandreXXX/MonikaModDev-Ru/issues). Для правок откройте PR в `personal/stable`. Ветка `master` служит зеркалом MAS. Исходники используют Ren’Py 6.99 и Python 2. [Руководство участника](CONTRIBUTING.md) · [Стиль кода](STYLE.md) · [Проверки](TESTING.md)
 
-3. Extract the contents of the zip file into the base directory (the folder that contains the DDLC.exe file) of your DDLC installation.
+| Что хотите изменить | Где смотреть |
+| --- | --- |
+| Темы для разговора | [script-topics.rpy](Monika%20After%20Story/game/script-topics.rpy) |
+| Приветствия и прощания | [script-greetings.rpy](Monika%20After%20Story/game/script-greetings.rpy), [script-farewells.rpy](Monika%20After%20Story/game/script-farewells.rpy) |
+| Настроения, истории, комплименты и извинения | [script-moods.rpy](Monika%20After%20Story/game/script-moods.rpy), [script-stories.rpy](Monika%20After%20Story/game/script-stories.rpy), [script-compliments.rpy](Monika%20After%20Story/game/script-compliments.rpy), [script-apologies.rpy](Monika%20After%20Story/game/script-apologies.rpy) |
+| Основной цикл и регистрация событий | [script-ch30.rpy](Monika%20After%20Story/game/script-ch30.rpy), [definitions.rpy](Monika%20After%20Story/game/definitions.rpy), [event-handler.rpy](Monika%20After%20Story/game/event-handler.rpy) |
 
-4. Running DDLC will now load the Monika After Story Mod.
+При добавлении темы возьмите за образец соседнее событие. `Event` связывает уникальный `eventlabel` с одноимённым `label`. Параметр `random` включает тему в случайные беседы, а `pool` позволяет выбирать её в меню при выполнении условий события.
 
-*NOTE: Source files and files downloaded directed from the repository are for development purposes and may not behave as expected if used to mod the game. Please only use one of our [Release Versions](http://www.monikaafterstory.com/releases.html).*
+[Документация проекта](docs/README.md) · [Карта исходников](.codex/context/INDEX.md) · [Инструкции для агентов](AGENTS.md)
 
-For more help with installation (including manual for non-steam Mac), please see our [Frequently Asked Questions](https://github.com/Monika-After-Story/MonikaModDev/wiki/FAQ)
+## Авторы и условия использования
 
-### Features
-
-* Spend forever with Monika!
-
-* Dozens of new conversation topics
-
-* You can now talk to Monika to tell her what you'd like to talk about
-
-### Upcoming Features
-
-* New games and activities to do with Monika
-
-* More unique events and story
-
-
-## Contributing to Monika After Story
-
-### Bugs & Suggestions
-If there are issues with MAS, please file a [bug report](https://github.com/Monika-After-Story/MonikaModDev/issues/new?labels=bug&body=Describe%20bug%20and%20steps%20for%20reproduction%20here&title=%5BBug%5D%20-%20).
-
-To add a suggestion, visit [this link](https://github.com/Monika-After-Story/MonikaModDev/issues/new?labels=suggestion&body=Your%20suggestion%20goes%20here&title=%5BSuggestion%5D%20-%20)
-
-### Other Help
-Want to help with MAS? Navigate to the [issues page](https://github.com/Monika-After-Story/MonikaModDev/issues) to find current bugs or suggestions to work on.
-
-If you have a change you'd like to submit, open a [pull request](https://github.com/Monika-After-Story/MonikaModDev/pulls). Any changes made will be reviewed by contributors & fixed/added on to as needed.
-
-#### Adding Content
-Want to add some content to MAS? Here's a list of important .RPY files the game uses.
-
-- **script-ch30.rpy**: Main flow for MAS. This is where idle happens.
-- **script-topics.rpy**: All **random** and **pool** topics used by Monika are written here. You can add your own dialogue by checking the information below!
-- **script-greetings.rpy**: Add lines for Monika to greet you when loading the game.
-- **script-farewells.rpy**: Add lines for Monika to say to you when closing the game.
-- **script-moods.rpy**: Tell Monika that you're in _a mood_.
-- **script-stories.rpy**: Add stories for Monika to tell you.
-- **script-compliments.rpy**: Add compliments you can say to Monika.
-- **script-apologies.rpy**: Add things to apologize for.
-
-If you wish to add more dialogue to the space room, navigate to script-topics.rpy and use this template.
-
-Example new dialogue code block:
-```renpy
-init 5 python:
-    addEvent(
-        Event(
-            persistent.event_database,
-            eventlabel="monika_example", # event label (MUST BE UNIQUE)
-            category=["example", "topic"], # list of categories this topic belongs in (These are automatically capitalized)
-            prompt="Example Topic", # button text
-            random=True, # True if this topic should appear randomly
-            pool=True # True if this topic should appear in "Ask a Question" both are not required, only the one you need
-        )
-    )
-
-label monika_example:
-    m 3eua "This is an example topic."
-    m 2rtc "I feel like this doesn't actually belong here..."
-    m 1etc "Why would somebody just add the example template directly into the mod?"
-    m 2tsd "They really shouldn't be allowed to contribute to this repository anymore."
-    return # Ends the current dialogue
-```
-**For full explanations and details on all the possible keywords for Event, check the documentation for Event located in `definitions.rpy`**
-
-For things more complicated than simple dialogue, consult the Ren'Py documentation available online.
-
-[More info is available in our Contributing Guide](https://github.com/Monika-After-Story/MonikaModDev/wiki/Contributing-Guidelines)
-
-### Join the conversation
-You can [follow us on twitter](https://twitter.com/MonikaAfterMod) for game updates.
-
-If you want to find pianonotes, spritepacks, submods, external content, or translations, or just discuss MAS in general, visit [our discussions page](https://github.com/Monika-After-Story/MonikaModDev/discussions)
-
-Or if you're more Discord-ly inclined, for a constant stream of our favorite Monika-related content from around the web, and if you're interested in contributing to/building this mod, feel free to join our discord server:
-
- [![Discord](https://discordapp.com/api/guilds/372766620977725441/widget.png?style=banner1)](https://discord.gg/monika-after-story)
-
- Please be sure to follow our [Code of Conduct](https://github.com/Monika-After-Story/MonikaModDev/wiki/Code-of-Conduct), which is essentially to be courteous and respectful.
-
-## Frequently Asked Questions
-
-A full FAQ is available here: [Frequently Asked Questions](https://github.com/Monika-After-Story/MonikaModDev/wiki/FAQ)
-For any questions about the Coding Style go here: [Coding Style](https://github.com/Monika-After-Story/MonikaModDev/wiki/Coding-Style)
-For Bug Testing: [Testing Flow and Bug Testing](https://github.com/Monika-After-Story/MonikaModDev/wiki/Testing-Flow-and-Bug-Testing)
-Troubleshooting: [Troubleshooting](https://github.com/Monika-After-Story/MonikaModDev/wiki/Troubleshooting) Dialogue Coding: [Dialogue Coding](https://github.com/Monika-After-Story/MonikaModDev/wiki/Dialogue-Coding)
-## License info
-
-We do our best to conform to Team Salvato's [guidelines for fan works](http://teamsalvato.com/ip-guidelines/). All characters and original content are property of Team Salvato. Monika After Story is an open source project, and in addition to named contributors, this mod includes contributions from anonymous users of 4chan, where this project got its start. More info can be found on our [License Page](https://github.com/Monika-After-Story/MonikaModDev/wiki/License-and-Team-Salvato-Guidelines).
-
-## Build Status:
-### master: ![master](https://github.com/Monika-After-Story/MonikaModDev/workflows/CI/badge.svg?branch=master)
-### content: ![content](https://github.com/Monika-After-Story/MonikaModDev/workflows/CI/badge.svg?branch=content)
-### unstable: ![unstable](https://github.com/Monika-After-Story/MonikaModDev/workflows/CI/badge.svg?branch=unstable)
-### alpha: ![alpha](https://github.com/Monika-After-Story/MonikaModDev/workflows/CI/badge.svg?branch=alpha)
+MonikaModDev-Ru основан на Monika After Story, созданном сообществом, в том числе анонимными участниками 4chan. Doki Doki Literature Club, её персонажи и оригинальные материалы принадлежат Team Salvato. [Исходный проект MAS](https://github.com/Monika-After-Story/MonikaModDev) · [Авторы MAS](CREDITS.md) · [Лицензия MAS](LICENSE.md) · [Правила Team Salvato](https://teamsalvato.com/ip-guidelines) · [Использование материалов](docs/materials.md)

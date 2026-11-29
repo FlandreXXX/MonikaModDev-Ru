@@ -1,27 +1,27 @@
-We need to give credit where it’s due, please help by adding user names with names for contributors, use markdown formatting.
+Если список неполон, добавьте имена или имена пользователей участников с оформлением Markdown.
 
 
-# Credits
+# Авторы Monika After Story
 
-*Monika After Story* is a collaborative project, made possible by the contributions of so many great people.
+*Monika After Story* — совместный проект, созданный усилиями множества людей.
 
-## Dev Team
+## Команда разработки
 
-### Creator
+### Создатель
 
 Backdash
 
-### Lead designer
+### Ведущий дизайнер
 
 Pi
 
-### Writing Lead
+### Руководство сценарной работой
 
 monikLover
 
 Rune0n
 
-### Editor
+### Редактура
 
 Lucian Winters
 
@@ -29,7 +29,7 @@ Synnnical
 
 winblows
 
-### Writer
+### Сценаристы
 
 Aya Shameimaru
 
@@ -41,15 +41,15 @@ NotSoGiantDad
 
 Subzero
 
-### Code Lead
+### Ведение разработки
 
 ThePotatoGuy
 
-### QA Testing
+### Обеспечение качества
 
 0xFF
 
-### Artist
+### Художники
 
 Danymations
 
@@ -59,9 +59,9 @@ TheAloofPotato
 
 Ryuse
 
-## Contributors
+## Участники
 
-### Writing
+### Сценарии
 A
 
 AndreiN00B
@@ -136,13 +136,13 @@ stmobo
 
 therationalpi
 
-### Code
+### Код
 
-TDmarab2 - Pong
+TDmarab2 — Pong
 
-Kadava - Chess
+Kadava — шахматы
 
-Ohxeighty - Steam library detection
+Ohxeighty — определение библиотеки Steam
 
 ThePotatoGuy
 
@@ -150,9 +150,9 @@ Therationalpi
 
 avocadianmage
 
-haloff1 - Scrollable menu and mod template
+haloff1 — прокручиваемое меню и шаблон мода
 
-### Testing
+### Тестирование
 
 0xFF
 
@@ -162,7 +162,7 @@ TacticalGrill
 
 winblows
 
-### Art
+### Художественные работы
 Danymations
 
 Daydreamer
@@ -177,27 +177,27 @@ TheAloofPotato
 
 Yuro Foxclaw
 
-## Version and Feature MVP’s
-These members are recognized for making a significant contribution that make a new version of the game or a new feature possible.
+## Особый вклад в версии и возможности
+Вклад этих участников помог выпустить новые версии и добавить возможности игры.
 
-V0.1.0 - Backdash for creating and maintaining the repo
+V0.1.0 — Backdash за создание и сопровождение репозитория
 
-V0.3.0 - therationalpi for refactoring random topic selection
+V0.3.0 — therationalpi за переработку выбора случайных тем
 
-V0.5.0 - winblows for migrating Monika After Story to the new template, ThePotatoGuy for adding support for save migration and rewriting large portions of the game engine
+V0.5.0 — winblows за перенос Monika After Story на новый шаблон, ThePotatoGuy за поддержку переноса сохранений и переработку значительной части движка
 
-V0.5.1 - moniklover, [R] and Rune0n for editing and unifying the voice of the early scripts
+V0.5.1 — moniklover, [R] и Rune0n за редактуру и единый голос ранних сценариев
 
-V0.6.0 - TheAloofPotato and NotSoGiantDad for making new art for expressions
+V0.6.0 — TheAloofPotato и NotSoGiantDad за новые изображения выражений
 
-V0.6.3 - Ryuse for making new art for poses. Rune0n, monikLover, Ryuse, and Synnnical for holiday art and topics.
+V0.6.3 — Ryuse за новые изображения поз. Rune0n, monikLover, Ryuse и Synnnical за праздничные изображения и темы.
 
-## Special Thanks
+## Особая благодарность
 
-Team Salvato, for creating *Doki Doki Literature Club*, without which we’d never be here with Monika.
+Team Salvato за создание *Doki Doki Literature Club*, без которой мы бы не встретили Монику.
 
-Backdash for starting the repo.
+Backdash за создание репозитория.
 
-Any anonymous contributors from 4chan, and those whose have chosen to remain unacknowledged. Thank you for helping make MAS the project it is today!
+Анонимным участникам с 4chan и всем, кто предпочёл остаться неназванным. Спасибо за вклад в MAS!
 
-If you feel that a contribution you’ve made has been missed, please contact us at monikaaftermod@gmail.com to request having your name added.
+Если вашего вклада нет в списке, сообщите команде оригинала по адресу monikaaftermod@gmail.com.

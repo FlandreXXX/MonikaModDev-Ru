@@ -1,1 +1,17 @@
-This folder is for storing documentation on the project itself, including potentially adding a github pages site.
+# Документация MonikaModDev-Ru
+
+| Что нужно | Куда смотреть |
+| --- | --- |
+| Участие, отчёт об ошибке или предложение | [CONTRIBUTING.md](../CONTRIBUTING.md) |
+| Соглашения для Ren’Py, Python и ресурсов | [STYLE.md](../STYLE.md) |
+| Выбор проверки и средства MAS | [TESTING.md](../TESTING.md) |
+| Карта исходников, сохранения, расширения, Git и Windows | [Индекс контекста](../.codex/context/INDEX.md) |
+| Установка и вопросы об оригинальном MAS | [FAQ.md](../FAQ.md) |
+| Права на материалы и распространение | [Правила использования](materials.md) |
+| Правила общения и авторство | [Кодекс](../CODE_OF_CONDUCT.md), [авторы](../CREDITS.md) |
+
+## Происхождение и состояние документов
+
+Агентская инфраструктура адаптирована из [Anki Deck Toolkit](https://github.com/Flandre-Scarlet-the-best/anki-deck-toolkit). Условия исходного проекта опубликованы в [лицензии Anki Deck Toolkit](https://github.com/Flandre-Scarlet-the-best/anki-deck-toolkit/blob/main/LICENSE). Источником процедур был его локальный каталог `.agents/skills`. Сопоставление описаний PR и отчётов CodeRabbit выполнено по Go-валидаторам из локального `.github/scripts` референса. Установка этих валидаторов и подключение проверок GitHub остаются отдельной задачей.
+
+Текстовые руководства адаптированы из [оригинального MAS](https://github.com/Monika-After-Story/MonikaModDev). Унаследованные [руководство разработчика в PDF](howtomasdev.pdf), [инструкция по persistent в PDF](windows-howtopersist.pdf) и скриншоты руководств в [этом каталоге](./) содержат английский текст или интерфейс. Они сохраняются как исторические материалы. Для перевода нужна отдельная редактура изображений и PDF. Пути и актуальные команды проверяй по исходникам и контексту проекта.

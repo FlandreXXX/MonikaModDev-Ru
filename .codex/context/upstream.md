@@ -1,0 +1,7 @@
+# Работа с исходным проектом MAS
+
+[Monika-After-Story/MonikaModDev](https://github.com/Monika-After-Story/MonikaModDev) — оригинал. `master` форка предназначен для зеркала. Изменения форка направляются рабочим PR в `personal/stable` по [git-workflow](../../.agents/skills/git-workflow/SKILL.md).
+
+Для задачи по переносу сначала зафиксируй версии сравниваемых веток, общую базу, SHA, PR/issue, авторство и зависимости нужного изменения. Проверь, есть ли оно в текущей стабильной ветке и на каком контракте строится. Сравни применимые ветки, историю PR и исходники. Предложи перенос, адаптацию или отказ с объяснением влияния на совместимость. Изменение согласованного решения регулирует [AGENTS.md](../../AGENTS.md).
+
+Ориентиры для отдельного анализа: `content`, `r7.4`, `new_submod_framework`, `AddUnitTesting`, `r8-btn`, `unstable`. Точки входа в планы оригинала — [этап 0.13.0](https://github.com/Monika-After-Story/MonikaModDev/milestone/43), [#9742 Ren’Py 8 и новая система подмодов](https://github.com/Monika-After-Story/MonikaModDev/pull/9742), [#10595 совместимость Ren’Py 8 и Python 3](https://github.com/Monika-After-Story/MonikaModDev/pull/10595), [#10078 организация проекта](https://github.com/Monika-After-Story/MonikaModDev/issues/10078), [#10080 перенос кода в Python](https://github.com/Monika-After-Story/MonikaModDev/issues/10080). Проверяй состояние этих источников перед применением. Контракт рабочей ветки описан в [игровой карте](gameplay.md).
