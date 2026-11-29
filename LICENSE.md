@@ -1,3 +1,5 @@
+Русскоязычное пояснение и ссылка на актуальную редакцию правил Team Salvato приведены в [документации об использовании материалов](docs/materials.md). Ниже сохранён унаследованный оригинал условий и уведомлений.
+
 *Monika After Story* is a fan work, and is unaffiliated with *Team Salvato* or any members of the *Doki Doki Literature Club* development team. *Doki Doki Literature Club* and all related characters and trademarks are property of *Team Salvato* and are used in accordance with their IP Guidlines, reproduced here:
 
 *Team Salvato's IP Guidelines for Doki Doki Literature Club, as accessed on 03/11/18, are reproduced here for convenience. For questions or an up-to-date copy of the latest terms, please visit [Team Salvato's website](http://teamsalvato.com/ip-guidelines/).*

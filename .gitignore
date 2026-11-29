@@ -36,3 +36,18 @@ zzzz*
 .vscode
 cacert.pem
 venv/
+
+# Выделенные каталоги локальной среды и артефактов проверок
+/.local/
+/.artifacts/
+/.env
+/.env.local
+/.env.*.local
+
+# Данные локального игрового запуска
+/Monika After Story/game/saves/
+/Monika After Story/game/cache/
+/Monika After Story/game/mod_assets/api_keys.json
+/Monika After Story/log/
+/Monika After Story/custom_bgm/
+/Monika After Story/characters/*.gift

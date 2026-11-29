@@ -1,11 +1,7 @@
-# Testing Flow / Bug Testing
-This is a separate section from the [Contributing Guidelines](https://github.com/Monika-After-Story/MonikaModDev/wiki/Contributing-Guidelines) page. It will contain a small guide on testing things you wish to implement for bugs & other issues, which is crucial to do before submitting a Pull Request to the repository. 
+# Проверка изменений
 
-## Setting Up
-### The Tools
-Can't work without tools, right? Here's a list of simple but effective tools you can use for testing & fixing bugs. 
+Выбери сценарии по наблюдаемому контракту и проверь их средствами, подходящими к изменению. Для исправления запиши шаги воспроизведения и сравни результаты на исходной и исправленной ревизиях. Для документации или структуры репозитория проверь ссылки, маршруты, команды и заявленные правила путей.
 
-#### Text Editors
-[Atom](https://atom.io/) - One of the most prominent text editors used by MAS contributors, *Atom* has many tools & features that allow for efficient and clean work on files that are being edited. It even has tools for *fixing merge conflicts.*
+Смотри [доступные средства, CI и критерии независимого ревью](.codex/context/verification.md), [проектирование тестов и живой прогон](.agents/skills/testing/SKILL.md) и [подготовку среды Windows](.codex/context/windows.md). Для runtime-проверки нужен отдельно подготовленный совместимый стенд и синтетическое состояние. Указывай, какие проверки выполнил, на какой редакции и с каким результатом.
 
-[Microsoft Visual Studio Code](https://code.visualstudio.com/) - Lightweight and takes only a few minutes to install. Highly recommended for dialogue writing.
+Исторический процесс разработки описан в [руководстве по проверкам оригинального MAS](https://github.com/Monika-After-Story/MonikaModDev/wiki/Testing-Flow-and-Bug-Testing).
