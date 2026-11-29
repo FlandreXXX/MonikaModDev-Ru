@@ -51,3 +51,6 @@ venv/
 /Monika After Story/log/
 /Monika After Story/custom_bgm/
 /Monika After Story/characters/*.gift
+
+
+.serena/
