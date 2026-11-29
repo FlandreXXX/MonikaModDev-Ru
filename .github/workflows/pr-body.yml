@@ -1,0 +1,67 @@
+name: Кандидатные проверки PR
+
+on:
+  pull_request:
+    branches: [personal/stable]
+    types: [opened, edited, synchronize, reopened, ready_for_review, converted_to_draft]
+
+permissions: {}
+
+jobs:
+  pr-body:
+    name: Структура PR
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+    steps:
+      - name: Получить кандидатное дерево
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Установить Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: .github/scripts/go.mod
+          cache: false
+
+      - name: Проверить и собрать валидаторы
+        run: |
+          go -C .github/scripts test -count=1 ./...
+          go -C .github/scripts vet ./...
+          go -C .github/scripts build ./...
+
+      - name: Проверить опубликованные описание и комментарии
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: ./.github/scripts/check_published_pr.ps1
+
+  documentation:
+    name: Документация и skills
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Получить кандидатное дерево
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Установить Python для проверок документации
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.15.2'
+
+      - name: Проверить ссылки и манифесты навыков
+        run: |
+          python -B -m unittest discover -s .github/scripts -p 'test_check_*.py'
+          python -B .github/scripts/check_markdown_links.py
+          python -B .github/scripts/check_skill_contracts.py

@@ -1,0 +1,77 @@
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v3.json
+version: 3
+language: ru
+inheritance: false
+
+reviews:
+  auto_review:
+    enabled: false
+    incremental_review: false
+    drafts: false
+    labels: []
+    description_keyword: ""
+
+  behavior:
+    profile: assertive
+    auto_approvals:
+      enabled: false
+      allow_author_approval: false
+    status:
+      progress_updates: false
+    code_guidelines:
+      enabled: true
+      filePatterns:
+        - "AGENTS.md"
+        - files: ".codex/context/gameplay.md,STYLE.md"
+          applyTo: "**/*.rpy,**/*.py"
+        - files: ".codex/context/persistence.md"
+          applyTo: "Monika After Story/game/**"
+        - files: ".codex/context/extensions.md,docs/materials.md"
+          applyTo: "Monika After Story/game/**,spritepacks/**,testcases/sprite-jsons/**,tools/**"
+        - files: ".codex/context/verification.md,.agents/skills/testing/SKILL.md"
+          applyTo: "TESTING.md,**/*_test.go,**/test_*.py,Monika After Story/game/dev/**,testcases/**,.github/**"
+        - files: ".agents/skills/git-workflow/references/pr-body.md,.agents/skills/coderabbit-review/references/review-report.md"
+          applyTo: ".github/**,.agents/skills/git-workflow/**,.agents/skills/coderabbit-review/**"
+        - files: ".codex/context/INDEX.md"
+          applyTo: "**/*.md"
+
+  output:
+    summary:
+      placement: walkthrough
+      instructions: "Кратко укажи изменённые контракты, подтверждённые проверки и риски, которые встречаются в diff."
+    review_info: true
+    review_details: true
+    walkthrough:
+      review_status: false
+      related_issues: false
+      related_prs: false
+    chat:
+      allow_non_org_members: false
+    metadata:
+      labels:
+        mode: "off"
+      reviewers:
+        mode: "off"
+
+  tools:
+    # Игровые Python-файлы рассчитаны на Python 2.7, включая пакеты и утилиты MAS.
+    ruff:
+      enabled: false
+    flake8:
+      enabled: false
+    pylint:
+      enabled: false
+    golangci-lint:
+      enabled: true
+    actionlint:
+      enabled: true
+    zizmor:
+      enabled: true
+    markdownlint:
+      enabled: true
+    yamllint:
+      enabled: true
+
+fun:
+  art: false
+  in_progress_fortune: false
