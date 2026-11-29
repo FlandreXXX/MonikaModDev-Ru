@@ -6,11 +6,11 @@
 | --- | --- |
 | Игровой сценарий, событие, экран, управление, Python в Ren’Py | [Игровой код](gameplay.md) |
 | Сохранения, восстановление, совместимость старых данных | [Постоянное состояние](persistence.md) |
-| Submod, спрайты, подарки, материалы и атрибуция | [Расширения и ресурсы](extensions.md) |
+| Подмоды, спрайты, подарки, материалы и атрибуция | [Расширения и ресурсы](extensions.md) |
 | Windows, инструменты, временные файлы, изоляция | [Рабочая среда](windows.md) |
 | Проверки проекта, сборочные средства, независимое ревью | [Проверки и ревью](verification.md) |
-| Ветки и планы оригинала | [Работа с upstream](upstream.md) |
-| Ветка, commit, push, Draft PR | [git-workflow](../../.agents/skills/git-workflow/SKILL.md) |
+| Ветки и планы оригинала | [Работа с исходным проектом](upstream.md) |
+| Ветка, коммит, отправка, черновик PR | [git-workflow](../../.agents/skills/git-workflow/SKILL.md) |
 | Явно порученный цикл CodeRabbit | [coderabbit-review](../../.agents/skills/coderabbit-review/SKILL.md) |
 | Проектирование проверки, живой прогон, измерение | [testing](../../.agents/skills/testing/SKILL.md) |
 | Воспроизведение сбоя и поиск причины | [systematic-debugging](../../.agents/skills/systematic-debugging/SKILL.md) |
