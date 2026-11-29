@@ -356,8 +356,8 @@ func isPlaceholder(content string) bool {
 func normalizeToken(text string) string {
 	token := trimListItem(text)
 	token = strings.Join(strings.Fields(token), " ")
-	token = strings.TrimSpace(strings.Trim(token, "`*_~# \t"))
-	token = strings.TrimSpace(strings.TrimRight(token, ".:;!,"))
+	token = strings.TrimLeft(token, "`*_~# \t")
+	token = strings.TrimRight(token, "`*_~# \t.:;!,")
 	return strings.ToLower(token)
 }
 
@@ -448,7 +448,10 @@ type parser struct {
 	fence        *fence
 	comment      bool
 	commentBlock bool
+	commentCol   int
 	htmlTag      string
+	htmlBlock    bool
+	htmlCol      int
 	listCol      int // столбец начала содержимого текущего пункта списка
 	inTable      bool
 	paraLines    int
@@ -500,6 +503,19 @@ func (p *parser) line(line string) {
 
 // text определяет границу или продолжение текущего блока.
 func (p *parser) text(line string) {
+	if p.commentBlock && p.commentCol > 0 && !blank(line) && indentWidth(line) < p.commentCol {
+		// Блок комментария не выходит за границу пункта списка.
+		p.comment, p.commentBlock, p.commentCol = false, false, 0
+	}
+	if p.htmlBlock {
+		if blankHTMLBlockLine(line) {
+			p.htmlBlock, p.htmlCol = false, 0
+		} else if p.htmlCol > 0 && indentWidth(line) < p.htmlCol {
+			p.htmlBlock, p.htmlCol = false, 0
+		} else {
+			return
+		}
+	}
 	if p.htmlTag != "" {
 		if rawHTMLBlockEnds(line, p.htmlTag) {
 			p.htmlTag = ""
@@ -529,6 +545,27 @@ func (p *parser) text(line string) {
 		p.listCol = 0
 	}
 	inPara := p.paraLines > 0
+	// GFM HTML-блок вида 6 может прервать абзац со строчным комментарием.
+	// Распознаём исходную строку до stripComments, но не внутри блочного
+	// комментария и сохраняем границу содержащего списка.
+	if p.comment && !p.commentBlock {
+		blockLine, blockCol := line, p.listCol
+		if indentWidth(line) < blockCol {
+			blockCol = 0
+		}
+		if col, start, indentedCode := listItem(line, blockCol, inPara); col > 0 && !indentedCode {
+			blockLine, blockCol = line[start:], col
+		} else if blockCol > 0 && pad >= blockCol && pad <= blockCol+3 {
+			blockLine = strings.TrimLeft(line, " \t")
+		}
+		if blockHTMLStart(blockLine) {
+			p.comment = false
+			p.inTable = false
+			p.closePara()
+			p.htmlBlock, p.htmlCol, p.listCol = true, blockCol, blockCol
+			return
+		}
+	}
 	if !p.comment {
 		if !inPara && pad >= p.listCol+4 {
 			p.inTable = false
@@ -551,11 +588,26 @@ func (p *parser) text(line string) {
 			return
 		}
 	}
-	commentLine := p.comment || startsHTMLComment(line)
-	commentBlockLine := p.commentBlock || (!p.comment && startsHTMLComment(line))
+	commentStart := false
+	commentCol := p.listCol
+	if !p.commentBlock {
+		commentStart = startsHTMLComment(line)
+		if col, start, indentedCode := listItem(line, p.listCol, inPara); col > 0 && !indentedCode && startsHTMLComment(line[start:]) {
+			commentStart, commentCol, p.listCol = true, col, col
+		} else if p.listCol > 0 && pad >= p.listCol && pad <= p.listCol+3 {
+			commentStart = strings.HasPrefix(strings.TrimLeft(line, " \t"), "<!--")
+		}
+	}
+	commentLine := p.comment || commentStart
+	commentBlockLine := p.commentBlock || (!p.comment && commentStart)
 	line = stripComments(line, &p.comment)
 	if commentBlockLine {
 		p.commentBlock = p.comment
+		if p.comment {
+			p.commentCol = commentCol
+		} else {
+			p.commentCol = 0
+		}
 		p.inTable = false
 		p.closePara()
 		return
@@ -582,6 +634,18 @@ func (p *parser) text(line string) {
 		if !rawHTMLBlockEnds(line, tag) {
 			p.htmlTag = tag
 		}
+		return
+	}
+	blockLine, blockCol := line, p.listCol
+	if col, start, indentedCode := listItem(line, p.listCol, inPara); col > 0 && !indentedCode {
+		blockLine, blockCol = line[start:], col
+	} else if p.listCol > 0 && pad >= p.listCol && pad <= p.listCol+3 {
+		blockLine = strings.TrimLeft(line, " \t")
+	}
+	if blockHTMLStart(blockLine) {
+		p.inTable = false
+		p.closePara()
+		p.htmlBlock, p.htmlCol, p.listCol = true, blockCol, blockCol
 		return
 	}
 	// GFM сохраняет остаток строки комментария как HTML-блок. Не трактуем
@@ -677,6 +741,42 @@ func stripComments(line string, inside *bool) string {
 func startsHTMLComment(line string) bool {
 	pad := leadingSpaces(line)
 	return pad <= 3 && strings.HasPrefix(line[pad:], "<!--")
+}
+
+// blockHTMLStart распознаёт теги HTML-блока вида 6 по GFM. Такой блок
+// продолжается до пустой строки, включая строку с закрывающим тегом.
+func blockHTMLStart(line string) bool {
+	pad := leadingSpaces(line)
+	if pad > 3 || pad == len(line) {
+		return false
+	}
+	text := strings.ToLower(line[pad:])
+	for _, tag := range []string{
+		"address", "article", "aside", "base", "basefont", "blockquote", "body",
+		"caption", "center", "col", "colgroup", "dd", "details", "dialog", "dir",
+		"div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form",
+		"frame", "frameset", "h1", "h2", "h3", "h4", "h5", "h6", "head", "header",
+		"hr", "html", "iframe", "legend", "li", "link", "main", "menu", "menuitem",
+		"nav", "noframes", "ol", "optgroup", "option", "p", "param", "section",
+		"source", "summary", "table", "tbody", "td", "tfoot", "th", "thead", "title",
+		"tr", "track", "ul",
+	} {
+		for _, prefix := range []string{"<" + tag, "</" + tag} {
+			if strings.HasPrefix(text, prefix) {
+				tail := text[len(prefix):]
+				if tail == "" || strings.ContainsRune(" \t>", rune(tail[0])) || strings.HasPrefix(tail, "/>") {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// blankHTMLBlockLine следует определению GFM: пустая строка содержит только
+// ASCII-пробелы и табуляцию. Другие Unicode-пробелы продолжают HTML-блок.
+func blankHTMLBlockLine(line string) bool {
+	return strings.Trim(line, " \t") == ""
 }
 
 // rawHTMLBlockStart распознаёт HTML-блоки GFM, содержимое которых идёт до

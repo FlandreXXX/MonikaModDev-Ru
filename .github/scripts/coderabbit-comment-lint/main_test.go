@@ -87,30 +87,30 @@ func TestValueListsMatchReference(t *testing.T) {
 func TestValueListInDiagnostics(t *testing.T) {
 	cases := map[string]struct {
 		report      string
-		wantList    []string
+		wantList    string
 		wantMessage string
 	}{
 		"решение": {
 			report:      reportOf("| 1 · `aaaaaaaa` | major | `a.go` | эффект | fixed | fix |"),
-			wantList:    canonicalDecisions,
+			wantList:    "confirmed, partially confirmed, false positive, stale, duplicate, out of scope, unconfirmed, clean",
 			wantMessage: "неканоническое значение",
 		},
 		"уровень": {
 			report:      reportOf("| 1 · `aaaaaaaa` | banana | `a.go` | эффект | confirmed | fix |"),
-			wantList:    canonicalSeverities,
+			wantList:    "critical, major, minor, trivial, info, none",
 			wantMessage: "не-провайдерское значение",
 		},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			joined := strings.Join(validateComment(c.report), "\n")
-			if !strings.Contains(joined, c.wantMessage) {
-				t.Fatalf("нет целевой диагностики %q: %q", c.wantMessage, joined)
+			problems := validateComment(c.report)
+			if len(problems) != 1 || !strings.Contains(problems[0], c.wantMessage) {
+				t.Fatalf("ожидалась одна диагностика %q, получено %q", c.wantMessage, problems)
 			}
-			for _, value := range c.wantList {
-				if !strings.Contains(joined, value) {
-					t.Fatalf("в диагностике нет допустимого значения %q: %q", value, joined)
-				}
+			// Сопоставление целиком ловит пропуск отдельного confirmed, даже
+			// если он встречается внутри partially confirmed и unconfirmed.
+			if _, got, ok := strings.Cut(problems[0], "допустимы: "); !ok || got != c.wantList {
+				t.Fatalf("перечень допустимых значений %q, ожидался %q", got, c.wantList)
 			}
 		})
 	}
@@ -1375,13 +1375,13 @@ func TestRequestContract(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("код выхода %d, ожидался 0: %q", code, stderr)
 	}
-	// Комментарии читаются дважды: одностраничная выдача тоже сверяется,
-	// иначе правка тела между чтением и финальным чтением PR не ловится.
+	// Выдача комментариев перечитывается после повторного запроса PR, чтобы
+	// учесть правки тела комментария и во время этого запроса.
 	want := []string{
 		"https://api.github.com/repos/example/project/pulls/7",
 		"https://api.github.com/repos/example/project/issues/7/comments?per_page=100&page=1",
-		"https://api.github.com/repos/example/project/issues/7/comments?per_page=100&page=1",
 		"https://api.github.com/repos/example/project/pulls/7",
+		"https://api.github.com/repos/example/project/issues/7/comments?per_page=100&page=1",
 	}
 	if !slices.Equal(transport.calls, want) {
 		t.Fatalf("запросы %q, ожидались %q", transport.calls, want)
@@ -1905,6 +1905,32 @@ func TestPullChangedDuringCheck(t *testing.T) {
 				t.Fatalf("нет целевой причины: %q", stderr)
 			}
 		})
+	}
+}
+
+func TestReportEditedDuringFinalPullRead(t *testing.T) {
+	pulls := 0
+	reads := 0
+	transport, client, _ := newTransport(t, nil)
+	transport.handle = func(request *http.Request) (*http.Response, error) {
+		if isPullRequest(request) {
+			pulls++
+			return transport.pull(t, nil), nil
+		}
+		reads++
+		body := validReport()
+		if pulls == 2 {
+			// Изменилось тело комментария, но его ID и объект PR прежние.
+			body = strings.Replace(body, "0 замечаний", "несколько замечаний", 1)
+		}
+		return transport.page(t, []map[string]any{markedComment(1, 1, body)}, ""), nil
+	}
+	code, stdout, stderr := runEvent(t, networkEnv(), client, testEvent(t))
+	if code != 2 || stdout != "" || !strings.Contains(stderr, "выдача комментариев изменилась во время проверки") {
+		t.Fatalf("правка не выявлена при повторном чтении: код %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	if pulls != 2 || reads != 2 {
+		t.Fatalf("ожидалось по два чтения PR и комментариев, выполнено %d и %d", pulls, reads)
 	}
 }
 
@@ -2432,6 +2458,52 @@ func TestMultipleLinkFields(t *testing.T) {
 	}
 }
 
+func TestLastLinkWithoutNext(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		link     string
+		wantCode int
+		want     string
+	}{
+		{
+			name:     "последняя страница впереди",
+			link:     strings.Replace(pageLink(3), `rel="next"`, `rel="last"`, 1),
+			wantCode: 2,
+			want:     "ссылка rel=next отсутствует",
+		},
+		{
+			name:     "чужой адрес последней страницы",
+			link:     strings.Replace(strings.Replace(pageLink(1), `rel="next"`, `rel="last"`, 1), apiHost, "attacker.invalid", 1),
+			wantCode: 2,
+			want:     "недопустимая ссылка rel=last",
+		},
+		{
+			name: "последняя страница совпадает с текущей",
+			link: strings.Replace(pageLink(1), `rel="next"`, `rel="last"`, 1),
+		},
+		{name: "короткая страница без Link"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			transport, client, _ := newTransport(t, nil)
+			transport.handle = servePages(t, transport, [][]map[string]any{{markedComment(1, 1, validReport())}},
+				func(int) string { return test.link })
+			code, stdout, stderr := runEvent(t, networkEnv(), client, testEvent(t))
+			if code != test.wantCode {
+				t.Fatalf("код выхода %d, ожидался %d: stdout %q, stderr %q", code, test.wantCode, stdout, stderr)
+			}
+			if test.wantCode == 0 {
+				if stderr != "" || !strings.Contains(stdout, "соответствует контракту") {
+					t.Fatalf("нет итога проверки отчёта: stdout %q, stderr %q", stdout, stderr)
+				}
+				return
+			}
+			if !strings.Contains(stderr, test.want) || len(transport.calls) != 2 {
+				t.Fatalf("ожидался отказ %q после двух запросов: %q, запросы %q", test.want, stderr, transport.calls)
+			}
+		})
+	}
+}
+
 func TestNetworkLegacyReportWarnsWithoutHistorySnapshot(t *testing.T) {
 	legacy := strings.Replace(validReport(), "| Файл |", "| Путь |", 1)
 	transport, client, _ := newTransport(t, nil)
@@ -2482,6 +2554,100 @@ func TestMismatchedHeaderDelimiterIsNotTable(t *testing.T) {
 		testHeader + "\n" + testDelimiter + "\n" + testFinding + "\n"
 	if got := validateComment(open); len(got) == 0 {
 		t.Fatal("заголовок под настоящей таблицей принят за собственный")
+	}
+}
+
+func TestDelimiterBeforeReport(t *testing.T) {
+	const tableDiagnostic = "не открывает собственную таблицу"
+	for _, test := range []struct {
+		name   string
+		prefix string
+		want   string
+	}{
+		{name: "отдельный разделитель", prefix: "| --- |\n"},
+		{name: "одноколоночная таблица", prefix: "First cell\n| --- |\n", want: tableDiagnostic},
+		{name: "одноколоночный разделитель без черты", prefix: "First cell\n:---:\n", want: tableDiagnostic},
+		{name: "разная ширина без черты в шапке", prefix: "First cell\n| --- | --- |\n", want: tableDiagnostic},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			report := testMarker + "\n\n" + test.prefix + testHeader + "\n" + testDelimiter + "\n" + testFinding + "\n"
+			problems := validateComment(report)
+			if test.want == "" {
+				if len(problems) != 0 {
+					t.Fatalf("отдельный отчёт отклонён: %q", problems)
+				}
+				return
+			}
+			if len(problems) != 1 || !strings.Contains(problems[0], test.want) {
+				t.Fatalf("ожидалась диагностика %q, получено %q", test.want, problems)
+			}
+		})
+	}
+}
+
+func TestDetachedIterationBeforeHeader(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		prefix string
+		want   string
+	}{
+		{
+			name:   "строка второй итерации",
+			prefix: "| 2 · `abcdef11` | minor | `b.go` | эффект | confirmed | исправлено |",
+			want:   "Строка 3: строка таблицы CodeRabbit оторвана от накопительной таблицы",
+		},
+		{
+			name:   "чужая шестиколоночная таблица",
+			prefix: "| a | b | c | d | e | f |\n" + testDelimiter + "\n| 1 | 2 | 3 | 4 | 5 | 6 |",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			report := testMarker + "\n\n" + test.prefix + "\n\n" + testHeader + "\n" + testDelimiter + "\n" + testFinding + "\n"
+			problems := validateComment(report)
+			if test.want == "" {
+				if len(problems) != 0 {
+					t.Fatalf("отчёт после чужой таблицы отклонён: %q", problems)
+				}
+				return
+			}
+			if !slices.Equal(problems, []string{test.want}) {
+				t.Fatalf("ожидалась диагностика %q, получено %q", test.want, problems)
+			}
+		})
+	}
+}
+
+func TestInlineHTMLInReportCells(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		cell string
+		want string
+	}{
+		{name: "пустой HTML", cell: "<span></span>", want: "пустую ячейку"},
+		{name: "HTML с атрибутом", cell: `<img alt="название" />`, want: "пустую ячейку"},
+		{name: "тег и видимый текст", cell: `<span>видимый текст</span>`},
+		{name: "тег после двух обратных черт", cell: `\\<span>видимый текст</span>`},
+		{name: "теги в строчном коде", cell: "`<span></span>`"},
+		{name: "экранированные теги", cell: `\<span>\</span>`},
+		{name: "тег внутри комментария", cell: "Видимый текст <!-- <span> -->"},
+		{name: "литеральные скобки", cell: "значение < 10 > 0 и <33>"},
+		{name: "автоссылка HTTPS", cell: "<https://example.org>"},
+		{name: "автоссылка электронной почты", cell: "<name@example.org>"},
+		{name: "исторический тег pre в тексте", cell: "Заголовки внутри <pre> засчитывались как видимые"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			row := "| 1 · `aaaaaaaa` | major | `a.go` | " + test.cell + " | confirmed | исправлено |"
+			problems := validateComment(reportOf(row))
+			if test.want == "" {
+				if len(problems) != 0 {
+					t.Fatalf("видимое содержимое ячейки отклонено: %q", problems)
+				}
+				return
+			}
+			if len(problems) != 1 || !strings.Contains(problems[0], test.want) {
+				t.Fatalf("ожидался отказ по причине %q, получено %q", test.want, problems)
+			}
+		})
 	}
 }
 

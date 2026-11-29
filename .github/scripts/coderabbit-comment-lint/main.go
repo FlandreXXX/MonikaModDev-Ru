@@ -164,6 +164,11 @@ var (
 	// singleTag — одиночный полный тег, занимающий строку целиком (HTML-блок
 	// вида 7 по GFM): имя, необязательные атрибуты и закрывающая скобка.
 	singleTag = regexp.MustCompile(`^</?[A-Za-z][A-Za-z0-9-]*(?:\s+(?:[^<>"']|"[^"]*"|'[^']*')*)?/?>\s*$`)
+	// cellHTML распознаёт встроенную HTML-разметку, кроме комментариев,
+	// которые обрабатываются отдельно при проверке видимого содержимого.
+	cellHTML = regexp.MustCompile(`^(?:<[A-Za-z][A-Za-z0-9-]*` +
+		`(?:\s+[A-Za-z_:][A-Za-z0-9_.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>\x60]+))?)*\s*/?>` +
+		`|</[A-Za-z][A-Za-z0-9-]*\s*>|<\?.*?\?>|<![A-Z]+\s+[^>]*>|<!\[CDATA\[.*?\]\]>)`)
 )
 
 // rawTextTags скрывают текст до своего закрывающего тега, а не до пустой строки.
@@ -1196,11 +1201,13 @@ func checkTable(lines []string, view []visibleLine, history []string) ([]string,
 		}
 	}
 	problems := checkRows(view, dataStart, end, legacyEnd)
-	// После разрыва отклоняем вероятные продолжения таблицы: строку с внешней
-	// «|», строку из шести ячеек и строку с номером итерации. Обычная проза с
-	// одиночным разделителем продолжением таблицы не является.
-	for index := end; index < len(view); index++ {
-		line := view[index]
+	// До заголовка ищем строки по признакам итерации, чтобы пропустить чужую
+	// таблицу. После разрыва также отклоняем вероятные продолжения отчёта с
+	// внешней «|» или шестью ячейками.
+	for index, line := range view {
+		if index >= start && index < end {
+			continue
+		}
 		// Начало другого блока продолжением таблицы не является: заголовок
 		// «## Summary | Scope | … | Owners» из шести «ячеек» — это заголовок,
 		// а не оторванная строка отчёта.
@@ -1210,9 +1217,14 @@ func checkTable(lines []string, view []visibleLine, history []string) ([]string,
 		if !line.table {
 			continue
 		}
-		trimmed := strings.TrimSpace(line.text)
-		if strings.HasPrefix(trimmed, "|") || len(line.cells) == tableColumns ||
-			iterationPrefix.MatchString(strings.TrimSpace(line.cells[0])) {
+		iteration := len(line.cells) > 0 && iterationPrefix.MatchString(line.cells[0])
+		var detached bool
+		if index < start {
+			detached = iteration && (len(line.cells) == tableColumns || iterationCell.MatchString(line.cells[0]))
+		} else {
+			detached = iteration || len(line.cells) == tableColumns || strings.HasPrefix(strings.TrimSpace(line.text), "|")
+		}
+		if detached {
 			problems = append(problems, fmt.Sprintf(
 				"Строка %d: строка таблицы CodeRabbit оторвана от накопительной таблицы", index+1))
 		}
@@ -1223,20 +1235,20 @@ func checkTable(lines []string, view []visibleLine, history []string) ([]string,
 // opensTable сообщает, что строка открывает собственную таблицу GFM: над ней
 // нет строки таблицы, которую она продолжала бы.
 func opensTable(lines []visibleLine, index int) bool {
-	// Таблица GFM заканчивается только на пустой строке или на начале другого
-	// блока. Значит достаточно найти в текущем блоке строку-разделитель выше:
-	// тогда таблица любой ширины ещё открыта, и канонический заголовок остаётся
-	// её телом, а не открывает отчёт из шести столбцов.
+	// GFM пробует открыть таблицу, только если перед разделителем есть
+	// строка абзаца. Она может состоять из одной ячейки без «|». Даже при
+	// несовпадении числа ячеек GFM помечает абзац проверенным и больше не
+	// пробует открыть таблицу до пустой строки или начала другого блока.
 	for above := index - 1; above >= 0; above-- {
 		line := lines[above]
 		if line.hidden || blank(line.text) || line.blockStart {
 			return true
 		}
-		// GFM пробует открыть таблицу при первом подходящем разделителе в
-		// абзаце и помечает абзац проверенным даже при несовпадении числа ячеек.
-		// Повторная попытка до границы блока не превращает заголовок отчёта в таблицу.
-		if anyDelimiterRow(line) {
-			return false
+		if above > 0 && anyDelimiterRow(line) {
+			previous := lines[above-1]
+			if !previous.hidden && !blank(previous.text) && !previous.blockStart {
+				return false
+			}
 		}
 	}
 	return true
@@ -1291,7 +1303,12 @@ func codeSpanValue(text string) (string, bool) {
 // anyDelimiterRow сообщает, что строка — разделитель таблицы GFM любой ширины:
 // хотя бы одна ячейка из дефисов с необязательным выравниванием.
 func anyDelimiterRow(line visibleLine) bool {
-	if !line.table || len(line.cells) == 0 {
+	if !line.table {
+		// GFM допускает одноколоночный разделитель без вертикальной черты,
+		// например «:---:», если над ним есть строка абзаца.
+		return delimiterCell.MatchString(strings.TrimSpace(line.text))
+	}
+	if len(line.cells) == 0 {
 		return false
 	}
 	for _, cell := range line.cells {
@@ -1472,12 +1489,36 @@ func emptyCell(cells []string) bool {
 	return false
 }
 
-// visibleCell возвращает отображаемое содержимое ячейки: границы ячеек уже
-// определены по исходной строке, поэтому HTML-комментарий может только скрывать
-// содержимое, но не создавать ячейку и не делать её непустой.
+// visibleCell возвращает видимый текст ячейки: HTML-комментарии и теги не
+// создают содержимое, а строчный код и экранированные угловые скобки сохраняются.
 func visibleCell(cell string) string {
 	inside := false
-	return strings.TrimSpace(stripComments(cell, &inside))
+	cell = stripComments(cell, &inside)
+	var visible strings.Builder
+	for index := 0; index < len(cell); {
+		switch cell[index] {
+		case '\\':
+			if index+1 < len(cell) && strings.ContainsRune("\\<`", rune(cell[index+1])) {
+				visible.WriteByte(cell[index+1])
+				index += 2
+				continue
+			}
+		case '`':
+			if end := codeSpanEnd(cell, index); end > 0 {
+				visible.WriteString(cell[index:end])
+				index = end
+				continue
+			}
+		case '<':
+			if match := cellHTML.FindStringIndex(cell[index:]); match != nil {
+				index += match[1]
+				continue
+			}
+		}
+		visible.WriteByte(cell[index])
+		index++
+	}
+	return strings.TrimSpace(visible.String())
 }
 
 // apiClient выполняет только GET к api.github.com. Транспорт и задержки
@@ -1609,9 +1650,10 @@ type issueComment struct {
 	HasUser bool
 }
 
-// checkPublished сверяет опубликованное состояние только на чтение: PR, полную
-// выдачу комментариев и повторное чтение PR. Возвращает нарушения, факт наличия
-// отчёта, предупреждения о непроверенной истории и ошибку сетевой проверки.
+// checkPublished сверяет два чтения PR и два чтения полной выдачи комментариев.
+// Возвращает нарушения, факт наличия отчёта, предупреждения о непроверенной
+// истории и ошибку сетевой проверки. GitHub API отдаёт эти данные отдельными
+// запросами, поэтому результат относится к прочитанным версиям.
 func checkPublished(getenv func(string) string, client *apiClient, event eventSnapshot) ([]string, bool, []string, error) {
 	repository := getenv("GITHUB_REPOSITORY")
 	token := getenv("GITHUB_TOKEN")
@@ -1638,13 +1680,11 @@ func checkPublished(getenv func(string) string, client *apiClient, event eventSn
 	if first.HeadSHA != event.HeadSHA {
 		return nil, false, nil, errors.New("HEAD PR изменился после события: нужна новая проверка")
 	}
-	comments, err := client.listComments(repository, event.Number, first.BaseRepoID)
+	comments, err := client.readComments(repository, event.Number, first.BaseRepoID)
 	if err != nil {
 		return nil, false, nil, err
 	}
-	problems, found, warnings := validateComments(comments, first.AuthorID)
-	// PR мог измениться во время постраничного чтения: не подтверждать
-	// смешанный снимок метаданных и тела.
+	// PR мог измениться во время первого постраничного чтения.
 	second, err := fetchPull(client, pullPath)
 	if err != nil {
 		return nil, false, nil, err
@@ -1652,6 +1692,16 @@ func checkPublished(getenv func(string) string, client *apiClient, event eventSn
 	if second != first {
 		return nil, false, nil, errors.New("PR изменился во время проверки: нужна повторная проверка")
 	}
+	// Повторное чтение ловит сдвиги страниц и правки тела или автора записи.
+	// Оно идёт после второго запроса PR, чтобы заметить правку и на этом шаге.
+	again, err := client.readComments(repository, event.Number, second.BaseRepoID)
+	if err != nil {
+		return nil, false, nil, err
+	}
+	if !sameComments(comments, again) {
+		return nil, false, nil, errors.New("выдача комментариев изменилась во время проверки")
+	}
+	problems, found, warnings := validateComments(again, second.AuthorID)
 	return problems, found, warnings, nil
 }
 
@@ -1726,29 +1776,6 @@ func parsePull(data []byte) (pullSnapshot, error) {
 	return snapshot, nil
 }
 
-// listComments читает полную постраничную выдачу комментариев, проверяя записи,
-// повторы ID и заголовок Link. repositoryID — числовой идентификатор
-// репозитория назначения: он нужен для сверки канонической ссылки пагинации.
-func (c *apiClient) listComments(repository string, number, repositoryID int64) ([]issueComment, error) {
-	comments, err := c.readComments(repository, number, repositoryID)
-	if err != nil {
-		return nil, err
-	}
-	// Постраничное чтение не является снимком: удаление комментария между
-	// страницами сдвигает выдачу, и запись может быть пропущена без повтора ID.
-	// Поэтому выдача перечитывается и сверяется по телу и автору; расхождение —
-	// отказ, а не молчаливый пропуск. Одна страница тоже сверяется: тело могли
-	// отредактировать между первым чтением и последующим чтением PR.
-	again, err := c.readComments(repository, number, repositoryID)
-	if err != nil {
-		return nil, err
-	}
-	if !sameComments(comments, again) {
-		return nil, errors.New("выдача комментариев изменилась во время постраничного чтения")
-	}
-	return comments, nil
-}
-
 // sameComments сравнивает две выдачи по тому, что использует проверка: набор
 // ID, тело и автор. Совпадения ID недостаточно: автор может отредактировать
 // отчёт на невалидный между чтениями, и тогда успех объявлялся бы по устаревшему
@@ -1771,7 +1798,8 @@ func sameComments(first, second []issueComment) bool {
 	return true
 }
 
-// readComments читает выдачу комментариев постранично.
+// readComments читает выдачу комментариев постранично. repositoryID — числовой
+// идентификатор репозитория назначения для проверки канонических URL в Link.
 func (c *apiClient) readComments(repository string, number, repositoryID int64) ([]issueComment, error) {
 	path := fmt.Sprintf("/repos/%s/issues/%d/comments", repository, number)
 	page := 1
@@ -1891,29 +1919,36 @@ func nextPage(link, path string, number, repositoryID int64, page int) (int, err
 		}
 		relations[match[2]] = match[1]
 	}
-	target, ok := relations["next"]
-	if !ok {
-		return 0, nil
+	target, hasNext := relations["next"]
+	relation := "next"
+	if !hasNext {
+		var hasLast bool
+		target, hasLast = relations["last"]
+		if !hasLast {
+			return 0, nil
+		}
+		relation = "last"
 	}
 	parsed, err := url.Parse(target)
-	if err != nil {
-		return 0, errors.New("недопустимая ссылка следующей страницы")
-	}
-	if parsed.Scheme != "https" || parsed.Host != apiHost || parsed.User != nil || parsed.Fragment != "" {
-		return 0, errors.New("недопустимая ссылка следующей страницы")
+	if err != nil || parsed.Scheme != "https" || parsed.Host != apiHost || parsed.User != nil || parsed.Fragment != "" {
+		return 0, fmt.Errorf("недопустимая ссылка rel=%s в заголовке пагинации", relation)
 	}
 	if parsed.Path != path && !canonicalPath(parsed.Path, number, repositoryID) {
-		return 0, errors.New("недопустимая ссылка следующей страницы")
+		return 0, fmt.Errorf("недопустимая ссылка rel=%s в заголовке пагинации", relation)
 	}
 	query, err := url.ParseQuery(parsed.RawQuery)
-	if err != nil || len(query) != 2 {
-		return 0, errors.New("некорректная ссылка следующей страницы")
+	if err != nil || len(query) != 2 || len(query["page"]) != 1 ||
+		len(query["per_page"]) != 1 || query["per_page"][0] != strconv.Itoa(pageSize) {
+		return 0, fmt.Errorf("некорректная ссылка rel=%s в заголовке пагинации", relation)
 	}
-	if len(query["page"]) != 1 || query["page"][0] != strconv.Itoa(page+1) {
-		return 0, errors.New("некорректная ссылка следующей страницы")
+	if !hasNext {
+		if query["page"][0] != strconv.Itoa(page) {
+			return 0, errors.New("ссылка rel=last не совпадает с текущей страницей, ссылка rel=next отсутствует")
+		}
+		return 0, nil
 	}
-	if len(query["per_page"]) != 1 || query["per_page"][0] != strconv.Itoa(pageSize) {
-		return 0, errors.New("некорректная ссылка следующей страницы")
+	if query["page"][0] != strconv.Itoa(page+1) {
+		return 0, errors.New("некорректная ссылка rel=next в заголовке пагинации")
 	}
 	return page + 1, nil
 }

@@ -322,6 +322,88 @@ func TestRawHTMLBlocksHideHeadingsAndResumeAfterClose(t *testing.T) {
 	}
 }
 
+func TestFormattedPlaceholderWithPunctuation(t *testing.T) {
+	for _, value := range []string{"**TODO**.", "**TODO.**", "`TBD`!", "~~TODO~~:"} {
+		body := bodyWith(map[string]string{"CI": value})
+		want := []string{"Раздел содержит только заглушку: ## CI"}
+		if got := validate(body); !slices.Equal(got, want) {
+			t.Errorf("%q: нарушения %q, ожидались %q", value, got, want)
+		}
+	}
+	body := bodyWith(map[string]string{"CI": "**Тесты выполнены**."})
+	if got := validate(body); len(got) != 0 {
+		t.Fatalf("содержательная фраза отклонена: %q", got)
+	}
+}
+
+func TestListHTMLCommentEndsAtListBoundary(t *testing.T) {
+	for _, content := range []string{
+		"- Проверен формат.\n  <!-- незакрытый комментарий",
+		"- <!-- незакрытый комментарий\n  скрытый текст",
+	} {
+		body := bodyWith(map[string]string{"Цель": "Проверен формат.\n" + content + "\n\nПродолжение."})
+		// Заголовок сразу после выхода из пункта также должен распознаваться.
+		body = strings.Replace(body, "\n\nПродолжение.\n\n## Изменения", "\n## Изменения", 1)
+		if got := validate(body); len(got) != 0 {
+			t.Errorf("комментарий списка скрыл следующие разделы: %q", got)
+		}
+	}
+	// Маркеры списка внутри комментария не меняют колонку его контейнера.
+	body := "## Цель\n- Факт.\n  <!-- начало\n  - <!-- буквальный текст\n  ## Изменения\n"
+	wantMissing := []string{
+		"Отсутствует обязательный заголовок: ## Изменения",
+		"Отсутствует обязательный заголовок: ## Проверки",
+		"Отсутствует обязательный заголовок: ## CI",
+		"Отсутствует обязательный заголовок: ## Ограничения",
+	}
+	if got := validate(body); !slices.Equal(got, wantMissing) {
+		t.Fatalf("маркер внутри комментария изменил контейнер: нарушения %q, ожидались %q", got, wantMissing)
+	}
+	// Комментарий верхнего уровня по-прежнему скрывает следующие разделы.
+	body = bodyWith(map[string]string{"Цель": "Проверен формат.\n<!-- незакрытый комментарий"})
+	want := []string{
+		"Отсутствует обязательный заголовок: ## Изменения",
+		"Отсутствует обязательный заголовок: ## Проверки",
+		"Отсутствует обязательный заголовок: ## CI",
+		"Отсутствует обязательный заголовок: ## Ограничения",
+	}
+	if got := validate(body); !slices.Equal(got, want) {
+		t.Fatalf("комментарий верхнего уровня: нарушения %q, ожидались %q", got, want)
+	}
+}
+
+func TestBlockHTMLHidesHeadingsUntilBlankLine(t *testing.T) {
+	for _, tag := range []string{"details", "DIV", "section"} {
+		t.Run(tag, func(t *testing.T) {
+			body := "<" + tag + ">\n" + strings.ReplaceAll(validBody(), "\n\n", "\n")
+			if got := validate(body); !slices.Equal(got, missingHeaders()) {
+				t.Fatalf("заголовки внутри HTML-блока засчитаны: %q", got)
+			}
+			body = "<" + tag + ">\n</" + tag + ">\n" + strings.ReplaceAll(validBody(), "\n\n", "\n")
+			if got := validate(body); !slices.Equal(got, missingHeaders()) {
+				t.Fatalf("закрывающий тег досрочно завершил HTML-блок: %q", got)
+			}
+			body = "<" + tag + ">\n## Цель\n</" + tag + ">\n\n" + validBody()
+			if got := validate(body); len(got) != 0 {
+				t.Fatalf("заголовки после пустой строки не распознаны: %q", got)
+			}
+		})
+	}
+	body := "<details>\n\u00a0\n" + strings.ReplaceAll(validBody(), "\n\n", "\n") + "\n\n" + validBody()
+	if got := validate(body); len(got) != 0 {
+		t.Fatalf("NBSP ошибочно завершил HTML-блок: %q", got)
+	}
+	body = "Текст <!--\n<details>\n" + strings.ReplaceAll(validBody(), "\n\n", "\n") +
+		"\n</details>\n\n" + validBody()
+	if got := validate(body); len(got) != 0 {
+		t.Fatalf("HTML-блок не прервал абзац со строчным комментарием: %q", got)
+	}
+	body = "<details-extra>\n" + validBody()
+	if got := validate(body); len(got) != 0 {
+		t.Fatalf("другое имя тега ошибочно открыло HTML-блок: %q", got)
+	}
+}
+
 func TestInlineCommentEndsAtBlockBoundary(t *testing.T) {
 	body := bodyWith(map[string]string{"CI": "Факт CI. <!--"})
 	if got := validate(body); len(got) != 0 {
