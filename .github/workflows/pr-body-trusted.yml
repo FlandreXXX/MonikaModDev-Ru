@@ -56,7 +56,13 @@ jobs:
       contents: read
       pull-requests: read
       issues: read
+    outputs:
+      attempt: ${{ steps.attempt.outputs.number }}
     steps:
+      - name: Зафиксировать попытку проверки
+        id: attempt
+        run: echo "number=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+
       - name: Получить исходники доверенной ветки
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -94,7 +100,12 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
           PR_HEAD: ${{ needs.pending.outputs.head }}
           VALIDATION_RESULT: ${{ needs.validate.result }}
+          VALIDATION_ATTEMPT: ${{ needs.validate.outputs.attempt }}
         run: |
+          if [[ "$VALIDATION_RESULT" == success && "$VALIDATION_ATTEMPT" != "$GITHUB_RUN_ATTEMPT" ]]; then
+            echo 'Результат относится к прежней попытке. Перезапусти весь workflow.'
+            exit 1
+          fi
           [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
           [[ "$PR_HEAD" =~ ^[0-9a-f]{40}$ ]]
           head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
