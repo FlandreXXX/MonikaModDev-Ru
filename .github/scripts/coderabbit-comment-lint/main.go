@@ -1071,16 +1071,27 @@ func sameCells(cells, wanted []string) bool {
 // шапке файла; обычная проза (в том числе с одиночной «|») таблицу не
 // продолжает, а становится её одноклеточной строкой.
 func startsNewBlock(text string) bool {
-	trimmed := strings.TrimSpace(text)
+	if blank(text) {
+		return true
+	}
+	pad, columns := indentPrefix(text)
+	if columns > 3 {
+		return false
+	}
+	trimmed := text[pad:]
 	if trimmed == "" {
 		return true
 	}
-	// Заголовок ATX: «#» … «######» и пробел.
+	// Заголовок ATX: от одного до шести «#», затем пробел или конец строки.
 	run := 0
 	for run < len(trimmed) && trimmed[run] == '#' {
 		run++
 	}
-	if run >= 1 && run <= 6 && run < len(trimmed) && (trimmed[run] == ' ' || trimmed[run] == '\t') {
+	if run >= 1 && run <= 6 &&
+		(run == len(trimmed) || trimmed[run] == ' ' || trimmed[run] == '\t') {
+		return true
+	}
+	if thematicBreak(trimmed) {
 		return true
 	}
 	// Блок-цитата, ограждение, пункт списка — отдельные блоки.
@@ -1095,6 +1106,26 @@ func startsNewBlock(text string) bool {
 	}
 	// Начало HTML-блока любого вида.
 	return htmlBlockStart(trimmed) != htmlNone
+}
+
+// thematicBreak распознаёт горизонтальную линию GFM из трёх и более одинаковых
+// маркеров «*», «-» или «_» с необязательными пробелами между ними.
+func thematicBreak(text string) bool {
+	if len(text) < 3 || (text[0] != '*' && text[0] != '-' && text[0] != '_') {
+		return false
+	}
+	marker := text[0]
+	count := 0
+	for index := 0; index < len(text); index++ {
+		switch text[index] {
+		case marker:
+			count++
+		case ' ', '\t':
+		default:
+			return false
+		}
+	}
+	return count >= 3
 }
 
 // checkTable проверяет состав таблицы: единственный точный заголовок, следующий
@@ -1188,25 +1219,14 @@ func opensTable(lines []visibleLine, index int) bool {
 		if line.hidden || blank(line.text) || line.blockStart {
 			return true
 		}
-		// Разделитель любой ширины: таблица из двух столбцов тоже не даёт
-		// открыть поверх себя отчёт из шести. Но пара «заголовок + разделитель»
-		// образует таблицу только при совпадении числа ячеек: иначе GFM
-		// оставляет их простым текстом, и заголовок отчёта свободен.
-		if anyDelimiterRow(line) && tableStartsAt(lines, above) {
+		// GFM пробует открыть таблицу при первом подходящем разделителе в
+		// абзаце и помечает абзац проверенным даже при несовпадении числа ячеек.
+		// Повторная попытка до границы блока не превращает заголовок отчёта в таблицу.
+		if anyDelimiterRow(line) {
 			return false
 		}
 	}
 	return true
-}
-
-// tableStartsAt сообщает, что строка above — разделитель настоящей таблицы:
-// строка над ним является строкой таблицы с тем же числом ячеек.
-func tableStartsAt(lines []visibleLine, above int) bool {
-	if above < 1 {
-		return false
-	}
-	return lines[above-1].table && lines[above].table &&
-		len(lines[above-1].cells) == len(lines[above].cells)
 }
 
 // markerCommitCell допускает в ячейке clean-строки только SHA из 7–40 строчных

@@ -556,9 +556,14 @@ func TestLiteralCommentMarker(t *testing.T) {
 		})
 	}
 	// Настоящий комментарий по-прежнему скрывает следующий за ним маркер.
-	report := "<!--\n" + target + "-->\n" + target
-	if got := validateComment(report); len(got) == 0 {
-		t.Fatal("настоящий комментарий не скрыл маркер")
+	report := "<!--\n" + testMarker + "\n-->\n\n" +
+		testHeader + "\n" + testDelimiter + "\n" + testFinding + "\n"
+	got := validateComment(report)
+	if len(got) == 0 {
+		t.Fatal("скрытый маркер принят")
+	}
+	if !strings.Contains(strings.Join(got, "\n"), "скрыт") {
+		t.Fatalf("отказ по другой причине: %q", got)
 	}
 }
 
@@ -2059,8 +2064,16 @@ func TestHTMLBlockInsideListItem(t *testing.T) {
 // сразу после строки данных закрывает таблицу, а не становится её строкой из
 // двух ячеек, хотя незаэкранированная черта в нём есть.
 func TestHeadingAfterTableEndsIt(t *testing.T) {
-	if got := validateComment(reportOf(testFinding) + "## Summary | Notes\n"); len(got) != 0 {
-		t.Fatalf("заголовок после таблицы отклонён: %q", got)
+	for name, suffix := range map[string]string{
+		"заголовок с текстом":  "## Summary | Notes\n",
+		"пустой заголовок":     "##\n",
+		"горизонтальная линия": "***\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := validateComment(reportOf(testFinding) + suffix); len(got) != 0 {
+				t.Fatalf("новый блок после таблицы отклонён: %q", got)
+			}
+		})
 	}
 	// Проза без открывающего блока по-прежнему остаётся одноклеточной строкой.
 	problems := validateComment(reportOf(testFinding) + "Примечание\n")
@@ -2408,14 +2421,19 @@ func TestParagraphEndsAtBlankLine(t *testing.T) {
 	}
 }
 
-// TestMismatchedHeaderDelimiterIsNotTable — регрессия: пара «заголовок +
-// разделитель» образует таблицу только при одинаковом числе ячеек, поэтому
-// заголовок отчёта под такой парой свободен.
+// TestMismatchedHeaderDelimiterIsNotTable — регрессия: после неудачной попытки
+// GFM открыть таблицу абзац нельзя повторно разобрать как таблицу до его границы.
 func TestMismatchedHeaderDelimiterIsNotTable(t *testing.T) {
 	report := testMarker + "\n\na | b\n| --- |\n" +
 		testHeader + "\n" + testDelimiter + "\n" + testFinding + "\n"
-	if got := validateComment(report); len(got) != 0 {
-		t.Fatalf("отчёт под несовпадающей парой отклонён: %q", got)
+	if got := validateComment(report); len(got) == 0 {
+		t.Fatal("отчёт внутри абзаца после несовпавшего разделителя принят")
+	}
+	// Пустая строка завершает абзац, и после неё таблица может открыться.
+	separated := testMarker + "\n\na | b\n| --- |\n\n" +
+		testHeader + "\n" + testDelimiter + "\n" + testFinding + "\n"
+	if got := validateComment(separated); len(got) != 0 {
+		t.Fatalf("отчёт после границы абзаца отклонён: %q", got)
 	}
 	// Совпадающая пара по-прежнему означает открытую таблицу.
 	open := testMarker + "\n\n| a | b |\n| --- | --- |\n| c | d |\n" +

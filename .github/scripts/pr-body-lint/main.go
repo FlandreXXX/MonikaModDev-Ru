@@ -264,9 +264,13 @@ func hardWrapProblems(body parsed) []string {
 	if wrapped(body.preamble) {
 		problems = append(problems, "Жёсткий перенос строки в тексте перед первым разделом: "+wrapHint)
 	}
-	for _, current := range body.sections {
+	for index, current := range body.sections {
 		if wrapped(current.runs) {
-			problems = append(problems, "Жёсткий перенос строки в разделе ## "+current.name+": "+wrapHint)
+			section := fmt.Sprintf("в разделе №%d", index+1)
+			if isRequired(current.name) {
+				section = "в разделе ## " + current.name
+			}
+			problems = append(problems, "Жёсткий перенос строки "+section+": "+wrapHint)
 		}
 	}
 	return problems
@@ -446,7 +450,7 @@ type parser struct {
 	listCol   int // столбец начала содержимого текущего пункта списка
 	inTable   bool
 	paraLines int
-	paraHead  string // первая строка абзаца может оказаться шапкой таблицы
+	paraTail  string // последняя строка абзаца может оказаться шапкой таблицы
 }
 
 // parseSections выделяет видимые заголовки `##`, видимый текст их разделов и
@@ -472,7 +476,7 @@ func (p *parser) closePara() {
 		p.preamble = append(p.preamble, p.paraLines)
 	}
 	p.paraLines = 0
-	p.paraHead = ""
+	p.paraTail = ""
 }
 
 func (p *parser) line(line string) {
@@ -496,6 +500,13 @@ func (p *parser) line(line string) {
 func (p *parser) text(line string) {
 	if blank(line) {
 		// Пустая строка может продолжать пункт списка.
+		p.inTable = false
+		p.closePara()
+		return
+	}
+	// Комментарий внутри цитаты не меняет видимость текста за границей цитаты.
+	// Незакрытый комментарий верхнего уровня по-прежнему скрывает остаток.
+	if !p.comment && quoted(line) {
 		p.inTable = false
 		p.closePara()
 		return
@@ -527,6 +538,7 @@ func (p *parser) text(line string) {
 			return
 		}
 	}
+	commentLine := p.comment || startsHTMLComment(line)
 	line = stripComments(line, &p.comment)
 	switch {
 	case blank(line), quoted(line):
@@ -535,10 +547,17 @@ func (p *parser) text(line string) {
 		return
 	case inPara && setextUnderline(line):
 		p.paraLines = 0
-		p.paraHead = ""
+		p.paraTail = ""
 		p.appendLine(line)
 		return
 	case horizontalRule(line):
+		p.inTable = false
+		p.closePara()
+		return
+	}
+	// GFM сохраняет остаток строки комментария как HTML-блок. Не трактуем
+	// открывшийся после удаления комментария текст как заголовок раздела.
+	if commentLine && atxHeadingAny(line) {
 		p.inTable = false
 		p.closePara()
 		return
@@ -565,15 +584,16 @@ func (p *parser) text(line string) {
 	if p.listCol > 0 || p.inTable {
 		return
 	}
-	if p.paraLines == 1 && tableHeader(p.paraHead, line) {
-		p.paraLines = 0
-		p.paraHead = ""
+	if inPara && tableHeader(p.paraTail, line) {
+		// Строка непосредственно перед разделителем принадлежит таблице. Если
+		// перед ней был абзац, учитываем только его строки при проверке переноса.
+		p.paraLines--
+		p.paraTail = ""
+		p.closePara()
 		p.inTable = true
 		return
 	}
-	if !inPara {
-		p.paraHead = line
-	}
+	p.paraTail = line
 	p.paraLines++
 }
 
@@ -619,6 +639,13 @@ func stripComments(line string, inside *bool) string {
 		*inside = true
 		rest = rest[start+4:]
 	}
+}
+
+// startsHTMLComment сообщает, что исходная строка начинается с HTML-комментария,
+// который при отступе до трёх пробелов образует блок GFM.
+func startsHTMLComment(line string) bool {
+	pad := leadingSpaces(line)
+	return pad <= 3 && strings.HasPrefix(line[pad:], "<!--")
 }
 
 // codeSpanEnd возвращает позицию сразу после закрывающего маркера строчного
@@ -740,18 +767,17 @@ func fenceMarker(text string) (byte, int, bool) {
 // closesFence проверяет закрывающий маркер: тот же символ, не короче
 // открывающего, без строки информации о блоке.
 func closesFence(line string, active fence) bool {
-	text := line
+	cols, offset := leadColumns(line)
 	if active.col > 0 {
-		if len(line) < active.col || strings.TrimSpace(line[:active.col]) != "" {
+		if cols < active.col {
 			return false
 		}
-		text = line[active.col:]
+		cols -= active.col
 	}
-	pad := leadingSpaces(text)
-	if pad > 3 {
+	if cols > 3 {
 		return false
 	}
-	text = text[pad:]
+	text := line[offset:]
 	length := 0
 	for length < len(text) && text[length] == active.ch {
 		length++

@@ -121,6 +121,19 @@ func TestValidate(t *testing.T) {
 			want: missingHeaders(),
 		},
 		{
+			name: "комментарий в цитате не скрывает описание",
+			body: "> <!--\n\n" + validBody(),
+		},
+		{
+			name: "остаток строки комментария не становится заголовком",
+			body: strings.Replace(validBody(), "## Цель", "<!-- пояснение -->## Цель", 1),
+			want: []string{"Отсутствует обязательный заголовок: ## Цель"},
+		},
+		{
+			name: "отдельный комментарий перед заголовком",
+			body: strings.Replace(validBody(), "## Цель", "<!-- пояснение -->\n\n## Цель", 1),
+		},
+		{
 			name: "незакрытый комментарий скрывает остаток",
 			body: "## Цель\nИнформация.\n<!--\n## Изменения\nИнформация.\n## Проверки\nИнформация.\n",
 			want: []string{
@@ -598,10 +611,16 @@ func TestHardWrapAcceptsOtherBlocks(t *testing.T) {
 	if got := validate(body); !slices.Equal(got, []string{wrapProblem("Цель")}) {
 		t.Fatalf("нарушения %q, ожидались %q", got, []string{wrapProblem("Цель")})
 	}
-	// GFM: таблица не прерывает абзац. Строка таблицы, приписанная к абзацу без
-	// пустой строки, остаётся продолжением этого абзаца и потому переносом является.
+	// GFM распознаёт таблицу после абзаца и не включает строку шапки в него.
 	body = bodyWith(map[string]string{
-		"Цель": "Абзац описания.\n| A | B |\n| --- | --- |",
+		"Цель": "Абзац описания.\n| A | B |\n| --- | --- |\n| значение | проверено |",
+	})
+	if got := validate(body); len(got) != 0 {
+		t.Fatalf("таблица после однострочного абзаца отклонена: %q", got)
+	}
+	// Многострочный абзац перед той же таблицей остаётся нарушением.
+	body = bodyWith(map[string]string{
+		"Цель": "Первое предложение.\nПродолжение абзаца.\n| A | B |\n| --- | --- |\n| значение | проверено |",
 	})
 	if got := validate(body); !slices.Equal(got, []string{wrapProblem("Цель")}) {
 		t.Fatalf("нарушения %q, ожидались %q", got, []string{wrapProblem("Цель")})
@@ -618,7 +637,7 @@ func TestHardWrapBlockContext(t *testing.T) {
 		{"разное число ячеек", "| A | B |\n| --- |\n| Строка |", true},
 		{"разделитель без заголовка", "| --- | --- |\nПервая строка\nВторая строка", true},
 		{"текст перед многоячеечным разделителем", "Обычный текст\n| --- | --- |\nСтрока", true},
-		{"таблица без прерывания абзаца с последующим текстом", "Абзац\n" + table + "Строка", true},
+		{"таблица после абзаца с последующим текстом", "Абзац\n" + table + "Строка", false},
 		{"экранированная черта в заголовке", "A \\| B | C\n--- | ---\nЗначение", false},
 		{"экранированная черта не разделяет ячейки", "A \\| B\n--- | ---\nСтрока", true},
 		{"заголовок таблицы из одной ячейки", "Поле\n| --- |\nПервая строка\nВторая строка", false},
@@ -653,6 +672,33 @@ func TestHardWrapBlockContext(t *testing.T) {
 			body := bodyWith(map[string]string{"Цель": tc.text})
 			if got := validate(body); !slices.Equal(got, want) {
 				t.Fatalf("нарушения %q, ожидались %q", got, want)
+			}
+		})
+	}
+}
+
+func TestFenceClosingUsesDisplayColumns(t *testing.T) {
+	if !closesFence("\t~~~", fence{ch: '~', n: 3, col: 2}) {
+		t.Fatal("табуляция не измерена от столбца содержимого пункта")
+	}
+	cases := []struct {
+		name        string
+		closing     string
+		shouldClose bool
+	}{
+		{"табуляция закрывает ограждение", "\t~~~", true},
+		{"три пробела закрывают ограждение", "     ~~~", true},
+		{"четыре относительных пробела не закрывают", "      ~~~", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			text := "- ~~~\n  содержимое блока\n" + tc.closing + "\n  Видимый текст пункта."
+			got := validate(bodyWith(map[string]string{"Цель": text}))
+			if tc.shouldClose && len(got) != 0 {
+				t.Fatalf("ограждение не закрылось: %q", got)
+			}
+			if !tc.shouldClose && len(got) == 0 {
+				t.Fatal("ограждение закрылось с недопустимым отступом")
 			}
 		})
 	}
@@ -1068,6 +1114,23 @@ func TestSuccessfulCLI(t *testing.T) {
 	event := writeTemp(t, "event.json", []byte(eventWithUser(t, validBody(), "someone", "User", "feat/x")))
 	if code, _, stderr := runCLI("--event-file", event); code != 0 {
 		t.Fatalf("режим события: код %d: %q", code, stderr)
+	}
+}
+
+// TestAdditionalSectionNameIsNotLogged проверяет, что имя дополнительного раздела
+// не может вставить команду Actions в диагностику.
+func TestAdditionalSectionNameIsNotLogged(t *testing.T) {
+	body := validBody() + "\n## Дополнительный ##[error]title=forged::details\nПервое предложение.\nВторое предложение.\n"
+	file := writeTemp(t, "body.md", []byte(body))
+	code, _, stderr := runCLI("--body-file", file)
+	if code != 1 {
+		t.Fatalf("код выхода %d, ожидался 1", code)
+	}
+	if strings.Contains(stderr, "##[error]") {
+		t.Fatalf("имя раздела попало в журнал Actions: %q", stderr)
+	}
+	if !strings.Contains(stderr, "в разделе №6") {
+		t.Fatalf("нет безопасного указания на раздел: %q", stderr)
 	}
 }
 
