@@ -41,8 +41,8 @@ venv/
 /.local/
 /.artifacts/
 /.env
-/.env.local
-/.env.*.local
+/.env.*
+!/.env.example
 
 # Данные локального игрового запуска
 /Monika After Story/game/saves/
