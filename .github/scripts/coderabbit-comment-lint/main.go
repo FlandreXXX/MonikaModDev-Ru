@@ -83,7 +83,7 @@ const (
 	// cdataStart открывает блок CDATA — отдельный вид HTML-блока GFM.
 	cdataStart = "<![CDATA["
 
-	// emptyValue заполняет «Уровень» и «Путь» в clean-строке и допустим только
+	// emptyValue заполняет уровень и имя файла в clean-строке и допустим только
 	// там.
 	emptyValue      = "—"
 	cleanDecision   = "clean"
@@ -235,20 +235,20 @@ func runEnv(args []string, stdout, stderr io.Writer, getenv func(string) string,
 				return inputError(stderr, err)
 			}
 			var problems []string
-			history, problems = validateReport(previous, nil)
+			history, problems, _ = validateReport(previous, nil)
 			if len(problems) > 0 {
 				return report(append([]string{"Исходный опубликованный комментарий некорректен"}, problems...), stdout, stderr)
 			}
 		}
-		_, problems := validateReport(body, history)
-		return report(problems, stdout, stderr)
+		_, problems, warnings := validateReport(body, history)
+		return report(problems, stdout, stderr, warnings...)
 	}
 	// Файл события — локальный вход: его ошибки отделены от сетевых.
 	event, err := readEvent(*eventFile)
 	if err != nil {
 		return inputError(stderr, err)
 	}
-	problems, found, err := checkPublished(getenv, client, event)
+	problems, found, warnings, err := checkPublished(getenv, client, event)
 	if err != nil {
 		return checkError(stderr, err)
 	}
@@ -259,6 +259,9 @@ func runEnv(args []string, stdout, stderr io.Writer, getenv func(string) string,
 		return 1
 	}
 	if found {
+		for _, warning := range warnings {
+			fmt.Fprintln(stdout, warning)
+		}
 		fmt.Fprintln(stdout, "Опубликованный комментарий CodeRabbit соответствует контракту")
 	} else {
 		fmt.Fprintln(stdout, "Служебный комментарий CodeRabbit не найден: комментарии PR прочитаны полностью")
@@ -285,8 +288,11 @@ func checkError(stderr io.Writer, err error) int {
 }
 
 // report печатает список нарушений контракта; пустой список — успех.
-func report(problems []string, stdout, stderr io.Writer) int {
+func report(problems []string, stdout, stderr io.Writer, warnings ...string) int {
 	if len(problems) == 0 {
+		for _, warning := range warnings {
+			fmt.Fprintln(stdout, warning)
+		}
 		fmt.Fprintln(stdout, "Комментарий CodeRabbit соответствует контракту")
 		return 0
 	}
@@ -334,16 +340,23 @@ func normalizeNewlines(body string) string {
 // validateComment возвращает детерминированный список нарушений контракта;
 // пустой список означает, что форма отчёта соответствует контракту.
 func validateComment(body string) []string {
-	_, problems := validateReport(body, nil)
+	_, problems, _ := validateReport(body, nil)
 	return problems
 }
 
-func validateReport(body string, history []string) ([]string, []string) {
+func validateReport(body string, history []string) ([]string, []string, []string) {
 	lines := strings.Split(normalizeNewlines(body), "\n")
 	view := visibleLines(lines)
 	problems := checkMarker(lines, view)
 	table, tableProblems := checkTable(lines, view, history)
-	return table, append(problems, tableProblems...)
+	warnings := []string(nil)
+	if len(tableProblems) == 0 && history == nil && len(table) > 0 {
+		if cells, ok := tableRow(table[0]); ok && sameCells(cells, legacyTableHeader) {
+			warnings = append(warnings,
+				"Старый заголовок «Путь»: без снимка прежней версии нельзя проверить границу исторических и новых строк")
+		}
+	}
+	return table, append(problems, tableProblems...), warnings
 }
 
 // checkMarker проверяет, что маркер встречается ровно один раз, занимает
@@ -1416,6 +1429,10 @@ func checkRows(view []visibleLine, start, end, legacyEnd int) []string {
 					problems = append(problems, fmt.Sprintf(
 						"Строка %d: в столбце «Файл» требуется имя без пути", lineNumber))
 				}
+				if hasLineNumberSuffix(file) {
+					problems = append(problems, fmt.Sprintf(
+						"Строка %d: в столбце «Файл» требуется имя без номера строки", lineNumber))
+				}
 				fix := visibleCell(cells[5])
 				if markerCommitCell(fix) || commitLink.MatchString(fix) {
 					problems = append(problems, fmt.Sprintf(
@@ -1430,6 +1447,20 @@ func checkRows(view []visibleLine, start, end, legacyEnd int) []string {
 		}
 	}
 	return problems
+}
+
+func hasLineNumberSuffix(file string) bool {
+	file = strings.TrimRight(strings.TrimSpace(file), "`")
+	colon := strings.LastIndexByte(file, ':')
+	if colon < 0 || colon == len(file)-1 {
+		return false
+	}
+	for _, char := range file[colon+1:] {
+		if char < '0' || char > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func emptyCell(cells []string) bool {
@@ -1578,50 +1609,50 @@ type issueComment struct {
 	HasUser bool
 }
 
-// checkPublished выполняет сверку опубликованного состояния только на чтение: PR,
-// полная выдача комментариев и повторное чтение PR. Третий результат сообщает,
-// что служебный комментарий найден и проверен.
-func checkPublished(getenv func(string) string, client *apiClient, event eventSnapshot) ([]string, bool, error) {
+// checkPublished сверяет опубликованное состояние только на чтение: PR, полную
+// выдачу комментариев и повторное чтение PR. Возвращает нарушения, факт наличия
+// отчёта, предупреждения о непроверенной истории и ошибку сетевой проверки.
+func checkPublished(getenv func(string) string, client *apiClient, event eventSnapshot) ([]string, bool, []string, error) {
 	repository := getenv("GITHUB_REPOSITORY")
 	token := getenv("GITHUB_TOKEN")
 	if !validRepository(repository) {
-		return nil, false, errors.New("отсутствует или некорректен GITHUB_REPOSITORY")
+		return nil, false, nil, errors.New("отсутствует или некорректен GITHUB_REPOSITORY")
 	}
 	if !validToken(token) {
-		return nil, false, errors.New("отсутствует или некорректен GITHUB_TOKEN")
+		return nil, false, nil, errors.New("отсутствует или некорректен GITHUB_TOKEN")
 	}
 	if client == nil {
 		client = newAPIClient(token, nil)
 	}
 	if event.Repository != repository {
-		return nil, false, errors.New("репозиторий события не совпадает с GITHUB_REPOSITORY")
+		return nil, false, nil, errors.New("репозиторий события не совпадает с GITHUB_REPOSITORY")
 	}
 	pullPath := fmt.Sprintf("/repos/%s/pulls/%d", repository, event.Number)
 	first, err := fetchPull(client, pullPath)
 	if err != nil {
-		return nil, false, err
+		return nil, false, nil, err
 	}
 	if first.Number != event.Number {
-		return nil, false, errors.New("номер PR из GitHub API не совпадает с событием")
+		return nil, false, nil, errors.New("номер PR из GitHub API не совпадает с событием")
 	}
 	if first.HeadSHA != event.HeadSHA {
-		return nil, false, errors.New("HEAD PR изменился после события: нужна новая проверка")
+		return nil, false, nil, errors.New("HEAD PR изменился после события: нужна новая проверка")
 	}
 	comments, err := client.listComments(repository, event.Number, first.BaseRepoID)
 	if err != nil {
-		return nil, false, err
+		return nil, false, nil, err
 	}
-	problems, found := validateComments(comments, first.AuthorID)
+	problems, found, warnings := validateComments(comments, first.AuthorID)
 	// PR мог измениться во время постраничного чтения: не подтверждать
 	// смешанный снимок метаданных и тела.
 	second, err := fetchPull(client, pullPath)
 	if err != nil {
-		return nil, false, err
+		return nil, false, nil, err
 	}
 	if second != first {
-		return nil, false, errors.New("PR изменился во время проверки: нужна повторная проверка")
+		return nil, false, nil, errors.New("PR изменился во время проверки: нужна повторная проверка")
 	}
-	return problems, found, nil
+	return problems, found, warnings, nil
 }
 
 // fetchPull читает объект PR и проверяет обязательные поля.
@@ -1818,7 +1849,7 @@ func parseComment(data []byte) (issueComment, error) {
 
 // validateComments определяет кандидатов по тексту маркера, включая скрытый и
 // неправильно размещённый, и проверяет авторство по числовому идентификатору.
-func validateComments(comments []issueComment, authorID int64) ([]string, bool) {
+func validateComments(comments []issueComment, authorID int64) ([]string, bool, []string) {
 	var marked []issueComment
 	for _, comment := range comments {
 		if strings.Contains(comment.Body, commentMarker) {
@@ -1826,18 +1857,19 @@ func validateComments(comments []issueComment, authorID int64) ([]string, bool) 
 		}
 	}
 	if len(marked) > 1 {
-		return []string{"Найдено несколько служебных комментариев CodeRabbit"}, false
+		return []string{"Найдено несколько служебных комментариев CodeRabbit"}, false, nil
 	}
 	if len(marked) == 0 {
-		return nil, false
+		return nil, false, nil
 	}
 	comment := marked[0]
 	// Узкое исключение ботов не действует: маркированный комментарий обязан
 	// принадлежать фактическому автору PR.
 	if !comment.HasUser || comment.UserID != authorID {
-		return []string{"Автор служебного комментария CodeRabbit не является автором PR"}, false
+		return []string{"Автор служебного комментария CodeRabbit не является автором PR"}, false, nil
 	}
-	return validateComment(comment.Body), true
+	_, problems, warnings := validateReport(comment.Body, nil)
+	return problems, true, warnings
 }
 
 // nextPage проверяет заголовок пагинации и возвращает номер следующей страницы.

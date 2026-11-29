@@ -443,14 +443,16 @@ type fence struct {
 }
 
 type parser struct {
-	sections  []section
-	preamble  []int
-	fence     *fence
-	comment   bool
-	listCol   int // столбец начала содержимого текущего пункта списка
-	inTable   bool
-	paraLines int
-	paraTail  string // последняя строка абзаца может оказаться шапкой таблицы
+	sections     []section
+	preamble     []int
+	fence        *fence
+	comment      bool
+	commentBlock bool
+	htmlTag      string
+	listCol      int // столбец начала содержимого текущего пункта списка
+	inTable      bool
+	paraLines    int
+	paraTail     string // последняя строка абзаца может оказаться шапкой таблицы
 }
 
 // parseSections выделяет видимые заголовки `##`, видимый текст их разделов и
@@ -498,6 +500,17 @@ func (p *parser) line(line string) {
 
 // text определяет границу или продолжение текущего блока.
 func (p *parser) text(line string) {
+	if p.htmlTag != "" {
+		if rawHTMLBlockEnds(line, p.htmlTag) {
+			p.htmlTag = ""
+		}
+		return
+	}
+	// Строчный комментарий не может поглотить новую границу Markdown-блока.
+	// Блочный комментарий, начатый отдельной строкой, остаётся активным до -->.
+	if p.comment && !p.commentBlock && (blank(line) || atxHeadingAny(line)) {
+		p.comment = false
+	}
 	if blank(line) {
 		// Пустая строка может продолжать пункт списка.
 		p.inTable = false
@@ -524,7 +537,7 @@ func (p *parser) text(line string) {
 		// Маркер комментария в строке информации ограждения — литерал.
 		opening, opens := openFence(line, p.listCol)
 		if !opens {
-			if col, start := listItem(line, p.listCol, inPara); col > 0 {
+			if col, start, indentedCode := listItem(line, p.listCol, inPara); col > 0 && !indentedCode {
 				if ch, length, ok := fenceMarker(line[start:]); ok {
 					opening, opens = fence{ch: ch, n: length, col: col}, true
 					p.listCol = col
@@ -539,7 +552,15 @@ func (p *parser) text(line string) {
 		}
 	}
 	commentLine := p.comment || startsHTMLComment(line)
+	commentBlockLine := p.commentBlock || (!p.comment && startsHTMLComment(line))
 	line = stripComments(line, &p.comment)
+	if commentBlockLine {
+		p.commentBlock = p.comment
+		p.inTable = false
+		p.closePara()
+		return
+	}
+	p.commentBlock = false
 	switch {
 	case blank(line), quoted(line):
 		p.inTable = false
@@ -555,6 +576,14 @@ func (p *parser) text(line string) {
 		p.closePara()
 		return
 	}
+	if tag, ok := rawHTMLBlockStart(line); ok {
+		p.inTable = false
+		p.closePara()
+		if !rawHTMLBlockEnds(line, tag) {
+			p.htmlTag = tag
+		}
+		return
+	}
 	// GFM сохраняет остаток строки комментария как HTML-блок. Не трактуем
 	// открывшийся после удаления комментария текст как заголовок раздела.
 	if commentLine && atxHeadingAny(line) {
@@ -562,11 +591,13 @@ func (p *parser) text(line string) {
 		p.closePara()
 		return
 	}
-	if col, _ := listItem(line, p.listCol, inPara); col > 0 {
+	if col, _, indentedCode := listItem(line, p.listCol, inPara); col > 0 {
 		p.listCol = col
 		p.inTable = false
 		p.closePara()
-		p.appendLine(line)
+		if !indentedCode {
+			p.appendLine(line)
+		}
 		return
 	}
 	// Абзац принадлежит разделу, который был открыт до заголовка.
@@ -648,6 +679,50 @@ func startsHTMLComment(line string) bool {
 	return pad <= 3 && strings.HasPrefix(line[pad:], "<!--")
 }
 
+// rawHTMLBlockStart распознаёт HTML-блоки GFM, содержимое которых идёт до
+// закрывающего тега независимо от пустых строк.
+func rawHTMLBlockStart(line string) (string, bool) {
+	pad := leadingSpaces(line)
+	if pad > 3 || pad == len(line) {
+		return "", false
+	}
+	text := strings.ToLower(line[pad:])
+	for _, tag := range []string{"script", "pre", "style", "textarea"} {
+		prefix := "<" + tag
+		if !strings.HasPrefix(text, prefix) {
+			continue
+		}
+		if len(text) == len(prefix) || strings.ContainsRune(" \t>/", rune(text[len(prefix)])) {
+			return tag, true
+		}
+	}
+	return "", false
+}
+
+// rawHTMLBlockEnds сообщает, что строка содержит закрывающий тег текущего
+// HTML-блока. Сравнение имени тега регистронезависимо, как в GFM.
+func rawHTMLBlockEnds(line, tag string) bool {
+	text := strings.ToLower(line)
+	needle := "</" + tag
+	for offset := 0; offset < len(text); {
+		index := strings.Index(text[offset:], needle)
+		if index < 0 {
+			return false
+		}
+		index += offset
+		end := index + len(needle)
+		if end < len(text) && text[end] != '>' && text[end] != ' ' && text[end] != '\t' {
+			offset = end
+			continue
+		}
+		if strings.IndexByte(text[end:], '>') >= 0 {
+			return true
+		}
+		offset = end
+	}
+	return false
+}
+
 // codeSpanEnd возвращает позицию сразу после закрывающего маркера строчного
 // кода, начатого в позиции start, либо -1, если маркер не закрыт.
 func codeSpanEnd(text string, start int) int {
@@ -677,20 +752,10 @@ func blank(line string) bool {
 	return strings.TrimSpace(line) == ""
 }
 
-// indentWidth считает ширину ведущего отступа; табуляция приблизительно равна
-// четырём пробелам, поэтому строка с ведущей табуляцией считается код-блоком.
+// indentWidth считает ширину ведущего отступа; табуляция переводит колонку к
+// следующей позиции, кратной четырём, как требует GFM.
 func indentWidth(line string) int {
-	width := 0
-	for i := 0; i < len(line); i++ {
-		switch line[i] {
-		case ' ':
-			width++
-		case '\t':
-			width += 4
-		default:
-			return width
-		}
-	}
+	width, _ := leadColumns(line)
 	return width
 }
 
@@ -703,21 +768,27 @@ func leadingSpaces(line string) int {
 }
 
 // leadColumns возвращает ширину ведущего отступа и позицию первого байта после
-// него. Табуляция считается равной четырём колонкам — так же, как в indentWidth,
-// поэтому отступ не зависит от того, набран он пробелами или табуляцией.
+// него. Табуляция переводит текущую позицию к следующей колонке, кратной четырём.
 func leadColumns(line string) (width, index int) {
+	return leadColumnsAt(line, 0)
+}
+
+// leadColumnsAt считает отступ с заданной позиции строки: это важно после
+// маркера списка, где табуляция продолжает абсолютную нумерацию колонок.
+func leadColumnsAt(line string, startColumn int) (column, index int) {
+	column = startColumn
 	for index < len(line) {
 		switch line[index] {
 		case ' ':
-			width++
+			column++
 		case '\t':
-			width += 4
+			column += 4 - column%4
 		default:
-			return width, index
+			return column, index
 		}
 		index++
 	}
-	return width, index
+	return column, index
 }
 
 // openFence распознаёт открывающий маркер ограждённого блока. Допустимый отступ
@@ -855,26 +926,19 @@ func tableHeader(header, delimiter string) bool {
 	return true
 }
 
-// splitTableCells делит строку таблицы по неэкранированным `|` и отбрасывает
-// крайние пустые ячейки, которые появляются от внешних вертикальных черт.
+// splitTableCells делит строку по тем же границам, что GFM: черта внутри ячейки
+// экранирована, если непосредственно перед ней стоит обратный слэш. Крайние
+// пустые ячейки от внешних вертикальных черт отбрасываются.
 func splitTableCells(text string) []string {
 	var cells []string
 	var current strings.Builder
-	escaped := false
 	for i := 0; i < len(text); i++ {
-		switch ch := text[i]; {
-		case escaped:
-			current.WriteByte(ch)
-			escaped = false
-		case ch == '\\':
-			current.WriteByte(ch)
-			escaped = true
-		case ch == '|':
+		if text[i] == '|' && (i == 0 || text[i-1] != '\\') {
 			cells = append(cells, current.String())
 			current.Reset()
-		default:
-			current.WriteByte(ch)
+			continue
 		}
+		current.WriteByte(text[i])
 	}
 	cells = append(cells, current.String())
 	if len(cells) > 0 && strings.TrimSpace(cells[0]) == "" {
@@ -886,24 +950,30 @@ func splitTableCells(text string) []string {
 	return cells
 }
 
-// listItem возвращает столбец и байтовую позицию начала содержимого
-// допустимого пункта. Нулевой столбец означает, что строка не открывает пункт.
-func listItem(line string, parentCol int, inPara bool) (col, start int) {
+// listItem возвращает столбец содержимого, байтовую позицию после заполнения и
+// признак блока кода с отступом. Нулевой столбец означает, что строки списка нет.
+func listItem(line string, parentCol int, inPara bool) (col, start int, indentedCode bool) {
 	pad, index := leadColumns(line)
 	if pad > parentCol+3 {
-		return 0, 0
+		return 0, 0, false
 	}
 	rest := line[index:]
 	marker := listMarkerLen(rest)
 	if marker == 0 {
-		return 0, 0
+		return 0, 0, false
 	}
-	width, spaces := leadColumns(rest[marker:])
+	markerColumn := pad + marker
+	contentColumn, spaces := leadColumnsAt(rest[marker:], markerColumn)
 	start = index + marker + spaces
 	if inPara && (start == len(line) || marker > 1 && strings.TrimLeft(rest[:marker-1], "0") != "1") {
-		return 0, 0
+		return 0, 0, false
 	}
-	return pad + marker + width, start
+	if contentColumn-markerColumn > 4 {
+		// При избыточном заполнении список отводит маркеру один пробел, а
+		// оставшиеся четыре и более колонки становятся кодом с отступом.
+		return markerColumn + 1, start, true
+	}
+	return contentColumn, start, false
 }
 
 // atxHeading распознаёт заголовок ровно второго уровня: отступ до трёх

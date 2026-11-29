@@ -786,7 +786,7 @@ func runCLI(args ...string) (int, string, string) {
 }
 
 func TestAppendingToLegacyReport(t *testing.T) {
-	oldRow := "| 1 · `0123456` | major | `src/a.go` | эффект | confirmed | `ccccccc` |"
+	oldRow := "| 1 · `0123456` | major | `src/a.go:42` | эффект | confirmed | `ccccccc` |"
 	newRow := "| 2 · `abcdef11` | major | `b.go` | эффект | confirmed | исправлена причина |"
 	legacyReport := func(rows ...string) string {
 		return strings.Replace(reportOf(rows...), "| Файл |", "| Путь |", 1)
@@ -796,6 +796,7 @@ func TestAppendingToLegacyReport(t *testing.T) {
 		name, report, want string
 	}{
 		{"новая строка", legacyReport(oldRow, newRow), ""},
+		{"номер строки в новой записи", legacyReport(oldRow, strings.Replace(newRow, "b.go", "b.go:42", 1)), "имя без номера строки"},
 		{"короткий SHA", legacyReport(oldRow, strings.Replace(newRow, "abcdef11", "abcdef1", 1)), "не связана с итерацией"},
 		{"путь вместо имени", legacyReport(oldRow, strings.Replace(newRow, "b.go", "src/b.go", 1)), "имя без пути"},
 		{"SHA вместо описания", legacyReport(oldRow, strings.Replace(newRow, "исправлена причина", "`ccccccc`", 1)), "требуется описание"},
@@ -803,15 +804,40 @@ func TestAppendingToLegacyReport(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			current := writeTemp(t, "current.md", []byte(tc.report))
-			code, _, stderr := runCLI("--comment-file", current, "--previous-comment-file", previous)
+			code, stdout, stderr := runCLI("--comment-file", current, "--previous-comment-file", previous)
 			if tc.want == "" {
 				if code != 0 {
 					t.Fatalf("корректное дополнение отклонено (%d): %s", code, stderr)
+				}
+				if strings.Contains(stdout, "границу исторических и новых строк") {
+					t.Fatalf("снимок истории не снял предупреждение о границе: %q", stdout)
 				}
 			} else if code != 1 || !strings.Contains(stderr, tc.want) {
 				t.Fatalf("ожидался отказ %q, получен код %d: %s", tc.want, code, stderr)
 			}
 		})
+	}
+}
+
+func TestCurrentReportRejectsLineNumberInFileCell(t *testing.T) {
+	report := reportOf(strings.Replace(testFinding, "`a.go`", "`a.go:42`", 1))
+	if got := strings.Join(validateComment(report), "\n"); !strings.Contains(got, "имя без номера строки") {
+		t.Fatalf("номер строки принят в имени файла: %q", got)
+	}
+}
+
+func TestLegacyReportWithoutSnapshotWarns(t *testing.T) {
+	legacy := strings.Replace(validReport(), "| Файл |", "| Путь |", 1)
+	path := writeTemp(t, "legacy.md", []byte(legacy))
+	code, stdout, stderr := runCLI("--comment-file", path)
+	if code != 0 || stderr != "" {
+		t.Fatalf("совместимый старый отчёт отклонён: код %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	if !strings.Contains(stdout, "границу исторических и новых строк") {
+		t.Fatalf("не сообщено об непроверенной границе истории: %q", stdout)
+	}
+	if !strings.Contains(stdout, "соответствует контракту") {
+		t.Fatalf("отсутствует итог проверки структуры: %q", stdout)
 	}
 }
 
@@ -2403,6 +2429,22 @@ func TestMultipleLinkFields(t *testing.T) {
 	code, stdout, stderr := runEvent(t, networkEnv(), client, testEvent(t))
 	if code != 0 || !strings.Contains(stdout, "соответствует контракту") {
 		t.Fatalf("второе поле Link проигнорировано: код %d, %q %q", code, stdout, stderr)
+	}
+}
+
+func TestNetworkLegacyReportWarnsWithoutHistorySnapshot(t *testing.T) {
+	legacy := strings.Replace(validReport(), "| Файл |", "| Путь |", 1)
+	transport, client, _ := newTransport(t, nil)
+	transport.handle = servePages(t, transport, [][]map[string]any{{markedComment(1, 1, legacy)}}, func(int) string { return "" })
+	code, stdout, stderr := runEvent(t, networkEnv(), client, testEvent(t))
+	if code != 0 || stderr != "" {
+		t.Fatalf("совместимый опубликованный отчёт отклонён: код %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+	if !strings.Contains(stdout, "границу исторических и новых строк") {
+		t.Fatalf("сетевой режим не сообщил об непроверенной границе истории: %q", stdout)
+	}
+	if !strings.Contains(stdout, "соответствует контракту") {
+		t.Fatalf("нет итога проверки опубликованной структуры: %q", stdout)
 	}
 }
 

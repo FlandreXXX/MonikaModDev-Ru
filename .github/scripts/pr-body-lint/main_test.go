@@ -306,6 +306,39 @@ func TestInlineCodeCommentMarkerIsLiteral(t *testing.T) {
 	}
 }
 
+func TestRawHTMLBlocksHideHeadingsAndResumeAfterClose(t *testing.T) {
+	for _, tag := range []string{"pre", "script", "style", "textarea"} {
+		t.Run(tag, func(t *testing.T) {
+			body := "<" + strings.ToUpper(tag) + " class=\"snippet\">\n" + validBody() + "\n</" + tag + ">\n"
+			if got := validate(body); !slices.Equal(got, missingHeaders()) {
+				t.Fatalf("заголовки внутри HTML-блока засчитаны: %q", got)
+			}
+
+			resumed := "<" + tag + ">\n## Цель\nскрытый заголовок\n</" + strings.ToUpper(tag) + ">\n\n" + validBody()
+			if got := validate(resumed); len(got) != 0 {
+				t.Fatalf("заголовки после закрывающего тега не распознаны: %q", got)
+			}
+		})
+	}
+}
+
+func TestInlineCommentEndsAtBlockBoundary(t *testing.T) {
+	body := bodyWith(map[string]string{"CI": "Факт CI. <!--"})
+	if got := validate(body); len(got) != 0 {
+		t.Fatalf("строчный комментарий поглотил следующий раздел через пустую строку: %q", got)
+	}
+
+	body = strings.Replace(body, "\n\n## Ограничения", "\n## Ограничения", 1)
+	if got := validate(body); len(got) != 0 {
+		t.Fatalf("строчный комментарий поглотил следующий ATX-заголовок: %q", got)
+	}
+
+	body = bodyWith(map[string]string{"CI": "Факт CI. <!--\nпродолжение комментария -->"})
+	if got := validate(body); len(got) != 0 {
+		t.Fatalf("закрытый многострочный строчный комментарий отклонён: %q", got)
+	}
+}
+
 // TestIndentedCodeCommentMarkerIsLiteral — регрессия: маркер `<!--` в настоящем
 // блоке кода с отступом не изменяет состояние комментария.
 func TestIndentedCodeCommentMarkerIsLiteral(t *testing.T) {
@@ -449,6 +482,16 @@ func TestListIndentedContinuation(t *testing.T) {
 		"Проверки": "- [x]",
 	})); !slices.Equal(got, []string{"Раздел содержит только заглушку: ## Проверки"}) {
 		t.Fatalf("пустая отметка принята содержанием: %q", got)
+	}
+	if got := validate(bodyWith(map[string]string{
+		"Проверки": "-     go test",
+	})); !slices.Equal(got, []string{"Пустой обязательный раздел: ## Проверки"}) {
+		t.Fatalf("код с отступом после маркера засчитан содержанием: %q", got)
+	}
+	if got := validate(bodyWith(map[string]string{
+		"Проверки": "-    go test",
+	})); len(got) != 0 {
+		t.Fatalf("обычный пункт с четырьмя пробелами отклонён: %q", got)
 	}
 }
 
@@ -639,6 +682,7 @@ func TestHardWrapBlockContext(t *testing.T) {
 		{"текст перед многоячеечным разделителем", "Обычный текст\n| --- | --- |\nСтрока", true},
 		{"таблица после абзаца с последующим текстом", "Абзац\n" + table + "Строка", false},
 		{"экранированная черта в заголовке", "A \\| B | C\n--- | ---\nЗначение", false},
+		{"экранированная черта с двумя обратными слешами", "A \\\\| B | C\n--- | ---\nЗначение", false},
 		{"экранированная черта не разделяет ячейки", "A \\| B\n--- | ---\nСтрока", true},
 		{"заголовок таблицы из одной ячейки", "Поле\n| --- |\nПервая строка\nВторая строка", false},
 		{"разное число ячеек в строках таблицы", table + "Одна\nЕщё одна\n| A | B | C |", false},
@@ -687,7 +731,9 @@ func TestFenceClosingUsesDisplayColumns(t *testing.T) {
 		shouldClose bool
 	}{
 		{"табуляция закрывает ограждение", "\t~~~", true},
+		{"табуляция после двух пробелов закрывает по колонкам", "  \t~~~", true},
 		{"три пробела закрывают ограждение", "     ~~~", true},
+		{"табуляция после четырёх пробелов слишком далеко", "    \t~~~", false},
 		{"четыре относительных пробела не закрывают", "      ~~~", false},
 	}
 	for _, tc := range cases {
