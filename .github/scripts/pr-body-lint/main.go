@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -21,7 +22,7 @@ import (
 
 const (
 	maxBodyPoints = 10_000
-	usageLine     = "Использование: pr-body-lint (--body-file <путь> | --event-file <путь>)"
+	usageLine     = "Использование: pr-body-lint (--body-file <путь> | --event-file <путь> [--current-body-file <путь>])"
 
 	// wrapHint — общая часть диагностики: формулировка правила, а не адрес.
 	wrapHint = "абзац пишется одной строкой, отдельные абзацы разделяются пустой строкой"
@@ -57,6 +58,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(io.Discard)
 	bodyFile := flags.String("body-file", "", "локальный Markdown-файл с описанием PR")
 	eventFile := flags.String("event-file", "", "JSON-снимок события GitHub pull_request")
+	currentFile := flags.String("current-body-file", "", "текущее описание PR, прочитанное через GitHub API")
 	if err := flags.Parse(args); err != nil {
 		// Сообщение пакета flag английское: заменяем его своим.
 		return usageError(stderr, "неизвестный флаг или отсутствует его значение")
@@ -69,6 +71,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch {
 	case given["body-file"] && given["event-file"]:
 		return usageError(stderr, "флаги --body-file и --event-file взаимоисключающие")
+	case given["body-file"] && given["current-body-file"]:
+		return usageError(stderr, "флаг --current-body-file работает только с --event-file")
+	case given["current-body-file"] && !given["event-file"]:
+		return usageError(stderr, "флаг --current-body-file требует --event-file")
+	case given["current-body-file"] && *currentFile == "":
+		return usageError(stderr, "пустой --current-body-file: нужен непустой путь")
 	case *bodyFile == "" && *eventFile == "":
 		return usageError(stderr, "нужен ровно один режим: --body-file или --event-file")
 	}
@@ -86,6 +94,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if exempt {
 		fmt.Fprintln(stdout, "PR бота обновления зависимостей: формат ручных PR не применяется")
 		return 0
+	}
+	// Снимок события описывает момент запуска. Если передан текст, прочитанный
+	// через API, проверяется он: повторный запуск прежнего события не должен
+	// подтверждать устаревшее описание.
+	if *currentFile != "" {
+		current, err := readTextFile(*currentFile)
+		if err != nil {
+			return inputError(stderr, err)
+		}
+		body = current
 	}
 	return report(validate(body), stdout, stderr)
 }
@@ -246,7 +264,9 @@ func validate(body string) []string {
 		if !isRequired(section.name) {
 			continue
 		}
-		content := section.content()
+		// Проверяется видимый текст, а не исходная разметка: раздел из одних
+		// HTML-тегов GFM не рисует содержимым и обязан считаться пустым.
+		content := visibleText(section.content())
 		switch {
 		case content == "":
 			problems = append(problems, "Пустой обязательный раздел: ## "+section.name)
@@ -324,6 +344,53 @@ func orderProblems(names []string) []string {
 		previousName, previousPosition = required, position
 	}
 	return nil
+}
+
+// tagHTML распознаёт встроенный HTML-тег в начале фрагмента строки.
+var tagHTML = regexp.MustCompile(`^(?:<[A-Za-z][A-Za-z0-9-]*` +
+	`(?:\s+[A-Za-z_:][A-Za-z0-9_.:-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>\x60]+))?)*\s*/?>` +
+	`|</[A-Za-z][A-Za-z0-9-]*\s*>)`)
+
+// visibleText возвращает текст раздела без встроенной HTML-разметки. Строчный
+// код и экранированные угловые скобки сохраняются: GFM рисует их буквально.
+// Комментарии к этому моменту уже удалены разбором блоков.
+func visibleText(content string) string {
+	lines := strings.Split(content, "\n")
+	visible := make([]string, len(lines))
+	for index, line := range lines {
+		visible[index] = stripInlineHTML(line)
+	}
+	return strings.Join(visible, "\n")
+}
+
+// stripInlineHTML удаляет теги встроенного HTML из одной строки, сохраняя
+// строчный код и экранирование.
+func stripInlineHTML(line string) string {
+	var visible strings.Builder
+	for index := 0; index < len(line); {
+		switch line[index] {
+		case '\\':
+			if index+1 < len(line) && (line[index+1] == '<' || line[index+1] == '`') {
+				visible.WriteString(line[index : index+2])
+				index += 2
+				continue
+			}
+		case '`':
+			if end := codeSpanEnd(line, index); end > 0 {
+				visible.WriteString(line[index:end])
+				index = end
+				continue
+			}
+		case '<':
+			if match := tagHTML.FindStringIndex(line[index:]); match != nil {
+				index += match[1]
+				continue
+			}
+		}
+		visible.WriteByte(line[index])
+		index++
+	}
+	return visible.String()
 }
 
 // isPlaceholder принимает за заглушку очевидный шаблон: одна из известных

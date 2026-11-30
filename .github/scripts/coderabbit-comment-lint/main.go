@@ -99,6 +99,9 @@ const (
 	maxAttempts     = 3
 	requestTimeout  = 30 * time.Second
 	retryUnit       = 100 * time.Millisecond
+	// rateLimitBudget ограничивает ожидание срока восстановления лимита: рабочий
+	// процесс не должен ждать дольше собственного таймаута.
+	rateLimitBudget = 60 * time.Second
 )
 
 // tableHeader — точный заголовок накопительной таблицы; порядок обязателен.
@@ -1529,9 +1532,14 @@ type apiClient struct {
 	sleep func(time.Duration)
 }
 
+// defaultTransport — транспорт клиента, созданного из окружения. Тесты
+// подменяют его, чтобы проверить сам путь настройки клиента, а не обходить его
+// готовым клиентом.
+var defaultTransport http.RoundTripper = http.DefaultTransport
+
 func newAPIClient(token string, transport http.RoundTripper) *apiClient {
 	if transport == nil {
-		transport = http.DefaultTransport
+		transport = defaultTransport
 	}
 	return &apiClient{
 		token: token,
@@ -1552,6 +1560,9 @@ func newAPIClient(token string, transport http.RoundTripper) *apiClient {
 type apiError struct {
 	message   string
 	retryable bool
+	// retryAfter — срок из заголовков ограничения частоты запросов; ноль
+	// означает, что GitHub его не сообщил.
+	retryAfter time.Duration
 }
 
 func (e *apiError) Error() string { return e.message }
@@ -1561,8 +1572,9 @@ type apiResponse struct {
 	link string
 }
 
-// get выполняет GET с ограниченным числом повторов только для временных
-// транспортных сбоев и 5xx.
+// get выполняет GET с ограниченным числом повторов для временных транспортных
+// сбоев, 5xx и исчерпанного ограничения частоты запросов. Обычный отказ
+// авторизации остаётся окончательным: повтор не делает его успешным.
 func (c *apiClient) get(path string) (apiResponse, error) {
 	for attempt := range maxAttempts {
 		if attempt > 0 {
@@ -1575,6 +1587,11 @@ func (c *apiClient) get(path string) (apiResponse, error) {
 		var failure *apiError
 		if !errors.As(err, &failure) || !failure.retryable {
 			return apiResponse{}, err
+		}
+		// GitHub сообщает срок восстановления лимита: ждём его, но не дольше
+		// общего предела ожидания одной попытки.
+		if failure.retryAfter > 0 {
+			c.sleep(min(failure.retryAfter, rateLimitBudget))
 		}
 	}
 	return apiResponse{}, errors.New("не удалось получить ответ GitHub API после повторов")
@@ -1599,6 +1616,13 @@ func (c *apiClient) once(address string) (apiResponse, error) {
 	if response.StatusCode >= 500 && response.StatusCode <= 599 {
 		return apiResponse{}, &apiError{message: "GitHub API вернул временную ошибку сервера", retryable: true}
 	}
+	if wait, limited := rateLimited(response); limited {
+		return apiResponse{}, &apiError{
+			message:    "GitHub API исчерпал ограничение частоты запросов",
+			retryable:  true,
+			retryAfter: wait,
+		}
+	}
 	if response.StatusCode != http.StatusOK {
 		return apiResponse{}, &apiError{message: fmt.Sprintf(
 			"GitHub API вернул HTTP-статус %d", response.StatusCode)}
@@ -1617,6 +1641,42 @@ func (c *apiClient) once(address string) (apiResponse, error) {
 	// отдельными строками. Get вернул бы только первое, и пагинация оборвалась
 	// бы на короткой странице.
 	return apiResponse{body: data, link: strings.Join(response.Header.Values("Link"), ",")}, nil
+}
+
+// rateLimited сообщает, что ответ означает исчерпанное ограничение частоты
+// запросов, и возвращает срок восстановления, если GitHub его сообщил.
+// Обычный отказ авторизации сюда не относится и остаётся окончательным.
+func rateLimited(response *http.Response) (time.Duration, bool) {
+	if response.StatusCode == http.StatusTooManyRequests {
+		return retryDelay(response), true
+	}
+	if response.StatusCode != http.StatusForbidden {
+		return 0, false
+	}
+	// GitHub отвечает 403 при исчерпании лимита и отдельно сообщает остаток.
+	if response.Header.Get("X-RateLimit-Remaining") == "0" ||
+		response.Header.Get("Retry-After") != "" {
+		return retryDelay(response), true
+	}
+	return 0, false
+}
+
+// retryDelay выбирает срок ожидания по заголовкам GitHub. Ноль — срок не
+// сообщён, и тогда действует обычная выдержка между попытками.
+func retryDelay(response *http.Response) time.Duration {
+	if value := strings.TrimSpace(response.Header.Get("Retry-After")); value != "" {
+		if seconds, err := strconv.Atoi(value); err == nil && seconds > 0 {
+			return time.Duration(seconds) * time.Second
+		}
+	}
+	if value := strings.TrimSpace(response.Header.Get("X-RateLimit-Reset")); value != "" {
+		if epoch, err := strconv.ParseInt(value, 10, 64); err == nil {
+			if wait := time.Until(time.Unix(epoch, 0)); wait > 0 {
+				return wait
+			}
+		}
+	}
+	return 0
 }
 
 // pullSnapshot — поля PR, которые нужно сверить с событием и между двумя

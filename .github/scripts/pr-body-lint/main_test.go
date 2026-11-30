@@ -986,6 +986,9 @@ func TestUsageErrors(t *testing.T) {
 		{name: "оба режима", args: []string{"--body-file", body, "--event-file", event}, wantErr: "взаимоисключающие"},
 		{name: "оба режима, пустой путь события", args: []string{"--body-file", body, "--event-file", ""}, wantErr: "взаимоисключающие"},
 		{name: "оба режима, пустой путь описания", args: []string{"--body-file", "", "--event-file", event}, wantErr: "взаимоисключающие"},
+		{name: "текущее описание без события", args: []string{"--body-file", body, "--current-body-file", body}, wantErr: "только с --event-file"},
+		{name: "текущее описание отдельно", args: []string{"--current-body-file", body}, wantErr: "требует --event-file"},
+		{name: "пустой путь текущего описания", args: []string{"--event-file", event, "--current-body-file", ""}, wantErr: "непустой путь"},
 		{name: "неизвестный флаг", args: []string{"--bogus", "x"}, wantErr: "Ошибка использования"},
 		{name: "лишний позиционный аргумент", args: []string{"--body-file", body, "лишнее"}, wantErr: "лишние позиционные"},
 		{name: "флаг без значения", args: []string{"--body-file"}, wantErr: "Ошибка использования"},
@@ -1003,6 +1006,56 @@ func TestUsageErrors(t *testing.T) {
 				t.Fatalf("неожиданный вывод в stdout: %q", stdout)
 			}
 		})
+	}
+}
+
+// TestHTMLOnlySectionIsEmpty — регрессия: раздел из одной встроенной разметки
+// GFM не рисует содержимым, поэтому обязательный раздел считается пустым.
+// Строчный код и экранированные угловые скобки — видимый текст и остаются.
+func TestHTMLOnlySectionIsEmpty(t *testing.T) {
+	for name, text := range map[string]string{
+		"пустая пара":       "<span></span>",
+		"самозакрывающийся": "<br/>",
+		"с атрибутом":       `<span class="x"></span>`,
+		"несколько тегов":   "<span></span><b></b>",
+		"закрывающий тег":   "</div>",
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := validate(bodyWith(map[string]string{"Цель": text}))
+			want := []string{"Пустой обязательный раздел: ## Цель"}
+			if !slices.Equal(got, want) {
+				t.Fatalf("нарушения %q, ожидались %q", got, want)
+			}
+		})
+	}
+	for name, text := range map[string]string{
+		"строчный код":  "`<span></span>`",
+		"экранирование": `\<span\>`,
+	} {
+		t.Run("видимый "+name, func(t *testing.T) {
+			if got := validate(bodyWith(map[string]string{"Цель": text})); len(got) != 0 {
+				t.Fatalf("видимый текст отклонён: %q", got)
+			}
+		})
+	}
+}
+
+// TestCurrentBodyOverridesEventSnapshot — регрессия: повторный запуск прежнего
+// события проверяет прочитанное текущее описание, а не текст из снимка.
+func TestCurrentBodyOverridesEventSnapshot(t *testing.T) {
+	event := writeTemp(t, "event.json", []byte(eventWithUser(t, validBody(), "someone", "User", "feat/x")))
+	current := writeTemp(t, "current.md", []byte(bodyWith(map[string]string{"Цель": "TODO"})))
+	code, _, stderr := runCLI("--event-file", event, "--current-body-file", current)
+	if code != 1 {
+		t.Fatalf("код выхода %d, ожидался 1: %q", code, stderr)
+	}
+	if !strings.Contains(stderr, "заглушку: ## Цель") {
+		t.Fatalf("нет диагностики заглушки из текущего описания: %q", stderr)
+	}
+	// Совпадающий с событием текст по-прежнему проходит.
+	same := writeTemp(t, "same.md", []byte(validBody()))
+	if code, _, stderr := runCLI("--event-file", event, "--current-body-file", same); code != 0 {
+		t.Fatalf("корректное текущее описание отклонено: код %d, %q", code, stderr)
 	}
 }
 

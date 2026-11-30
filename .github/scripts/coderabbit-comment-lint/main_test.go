@@ -1383,6 +1383,12 @@ func TestRequestContract(t *testing.T) {
 		"https://api.github.com/repos/example/project/pulls/7",
 		"https://api.github.com/repos/example/project/issues/7/comments?per_page=100&page=1",
 	}
+	checkRequests(t, transport, want)
+}
+
+// checkRequests сверяет адреса, метод и заголовки фактических запросов.
+func checkRequests(t *testing.T, transport *scriptTransport, want []string) {
+	t.Helper()
 	if !slices.Equal(transport.calls, want) {
 		t.Fatalf("запросы %q, ожидались %q", transport.calls, want)
 	}
@@ -1404,6 +1410,42 @@ func TestRequestContract(t *testing.T) {
 			t.Fatalf("запрос %d: пустой User-Agent", index)
 		}
 	}
+}
+
+// TestDefaultClientFromEnvironment — регрессия: путь CLI, который сам создаёт
+// клиент из GITHUB_TOKEN, тоже обязан ходить только на доверенный host и
+// передавать токен из окружения, а не значение тестового клиента.
+func TestDefaultClientFromEnvironment(t *testing.T) {
+	transport, base, _ := newTransport(t, nil)
+	transport.handle = servePages(t, transport, [][]map[string]any{{}}, func(int) string { return "" })
+	// Токен окружения отличается от токена заранее собранного клиента.
+	const environmentToken = "environment-token-value"
+	previous := defaultTransport
+	defaultTransport = transport
+	t.Cleanup(func() { defaultTransport = previous })
+	env := networkEnv()
+	env["GITHUB_TOKEN"] = environmentToken
+	env["GITHUB_API_URL"] = "https://attacker.invalid"
+	// Нулевой клиент заставляет CLI создать его из окружения самому.
+	code, _, stderr := runEvent(t, env, nil, testEvent(t))
+	if code != 0 {
+		t.Fatalf("код выхода %d, ожидался 0: %q", code, stderr)
+	}
+	want := []string{
+		"https://api.github.com/repos/example/project/pulls/7",
+		"https://api.github.com/repos/example/project/issues/7/comments?per_page=100&page=1",
+		"https://api.github.com/repos/example/project/pulls/7",
+		"https://api.github.com/repos/example/project/issues/7/comments?per_page=100&page=1",
+	}
+	if !slices.Equal(transport.calls, want) {
+		t.Fatalf("запросы %q, ожидались %q", transport.calls, want)
+	}
+	for index := range want {
+		if got := transport.headers[index].Get("Authorization"); got != "Bearer "+environmentToken {
+			t.Fatalf("запрос %d: Authorization %q, ожидался токен окружения", index, got)
+		}
+	}
+	_ = base
 }
 
 // TestAbsentCommentIsSuccess — отсутствие служебного комментария после полного
@@ -2026,7 +2068,7 @@ func TestTransport(t *testing.T) {
 		}
 	})
 	t.Run("4xx и redirect без повтора", func(t *testing.T) {
-		for _, status := range []int{301, 302, 400, 403, 404, 429} {
+		for _, status := range []int{301, 302, 400, 401, 404, 422} {
 			transport, client, sleeps := newTransport(t, nil)
 			transport.handle = func(request *http.Request) (*http.Response, error) {
 				response := transport.trackedResponse(t, status, "тело-ответа", "")
@@ -2051,6 +2093,64 @@ func TestTransport(t *testing.T) {
 					t.Fatalf("статус %d: тело ответа не закрыто", status)
 				}
 			}
+		}
+	})
+	t.Run("ограничение частоты запросов повторяется", func(t *testing.T) {
+		cases := map[string]func(*http.Response){
+			"429 без заголовков": func(*http.Response) {},
+			"429 с Retry-After": func(response *http.Response) {
+				response.Header.Set("Retry-After", "2")
+			},
+			"403 с нулевым остатком": func(response *http.Response) {
+				response.Header.Set("X-RateLimit-Remaining", "0")
+			},
+		}
+		for name, decorate := range cases {
+			t.Run(name, func(t *testing.T) {
+				transport, client, sleeps := newTransport(t, nil)
+				transport.handle = func(request *http.Request) (*http.Response, error) {
+					if len(transport.calls) == 1 {
+						response := transport.trackedResponse(t, 0, "{}", "")
+						if name == "429 без заголовков" || name == "429 с Retry-After" {
+							response.StatusCode = http.StatusTooManyRequests
+						} else {
+							response.StatusCode = http.StatusForbidden
+						}
+						decorate(response)
+						return response, nil
+					}
+					if isPullRequest(request) {
+						return transport.pull(t, nil), nil
+					}
+					return transport.page(t, nil, ""), nil
+				}
+				code, _, stderr := runEvent(t, networkEnv(), client, testEvent(t))
+				if code != 0 {
+					t.Fatalf("код выхода %d, ожидался 0: %q", code, stderr)
+				}
+				if len(transport.calls) != 5 {
+					t.Fatalf("запросов %d, ожидалось 5: %q", len(transport.calls), transport.calls)
+				}
+				if len(*sleeps) == 0 {
+					t.Fatal("ожидание перед повтором не выполнено")
+				}
+			})
+		}
+	})
+	t.Run("403 без признаков лимита остаётся окончательным", func(t *testing.T) {
+		transport, client, sleeps := newTransport(t, nil)
+		transport.handle = func(*http.Request) (*http.Response, error) {
+			return transport.trackedResponse(t, http.StatusForbidden, `{"message":"Bad credentials"}`, ""), nil
+		}
+		code, _, stderr := runEvent(t, networkEnv(), client, testEvent(t))
+		if code != 2 {
+			t.Fatalf("код выхода %d, ожидался 2: %q", code, stderr)
+		}
+		if len(transport.calls) != 1 {
+			t.Fatalf("запросов %d, ожидался 1: %q", len(transport.calls), transport.calls)
+		}
+		if len(*sleeps) != 0 {
+			t.Fatalf("неожиданные задержки: %v", *sleeps)
 		}
 	})
 	t.Run("повреждённый JSON и UTF-8 без повтора", func(t *testing.T) {
@@ -2326,17 +2426,24 @@ func TestTypeSevenInsideParagraph(t *testing.T) {
 // TestHTMLBlockTransitionsAfterOtherBlocks — регрессия: ограждение, цитата,
 // HTML-блок и завершившийся пункт списка сбрасывают состояние абзаца, поэтому
 // следующий одиночный тег открывает скрытый HTML-блок седьмого вида.
+// Префикс каждого случая отделён пустой строкой: без неё таблица не создаётся и
+// отказ наступал бы по другой причине, не подтверждая открытие HTML-блока.
 func TestHTMLBlockTransitionsAfterOtherBlocks(t *testing.T) {
 	table := testHeader + "\n" + testDelimiter + "\n" + testFinding
 	cases := map[string]string{
-		"ограждение": "Примечание\n~~~\nПример кода\n~~~\n<span>\n",
-		"цитата":     "> цитата\n<span>\n",
-		"HTML-блок":  "<div>\n</div>\n\n<span>\n",
-		"список":     "- пункт\n<span>\n",
+		"ограждение": "Примечание\n~~~\nПример кода\n~~~\n\n",
+		"цитата":     "> цитата\n\n",
+		"HTML-блок":  "<div>\n</div>\n\n",
+		"список":     "- пункт\n\n",
 	}
 	for name, prefix := range cases {
 		t.Run(name, func(t *testing.T) {
-			report := testMarker + "\n\n" + prefix + table + "\n"
+			// Без тега тот же префикс даёт корректный отчёт: значит таблица
+			// создаётся и отказ ниже вызван именно открытым HTML-блоком.
+			if got := validateComment(testMarker + "\n\n" + prefix + table + "\n"); len(got) != 0 {
+				t.Fatalf("фикстура не изолирует переход: без тега %q", got)
+			}
+			report := testMarker + "\n\n" + prefix + "<span>\n" + table + "\n"
 			problems := validateComment(report)
 			if len(problems) == 0 || !strings.Contains(strings.Join(problems, "\n"), "заголовок") {
 				t.Fatalf("таблица внутри скрытого HTML-блока принята: %q", problems)
@@ -2345,9 +2452,17 @@ func TestHTMLBlockTransitionsAfterOtherBlocks(t *testing.T) {
 	}
 }
 
+// TestHTMLBlockAfterGFMTable — регрессия: настоящая таблица GFM завершает абзац,
+// поэтому следующий одиночный тег открывает скрытый HTML-блок. Заголовок и
+// разделитель таблицы имеют одинаковое число ячеек, иначе таблица не создаётся.
 func TestHTMLBlockAfterGFMTable(t *testing.T) {
-	previousTable := "Примечание\n| old | table |\n| --- | --- |\n| row | row |\n"
+	previousTable := "Примечание\n| old | table |\n| --- | --- |\n| row | row |\n\n"
 	finding := "| 1 · `aaaaaaaa` | major | `a.go` | влияние | confirmed | Сохранена запись |"
+	// Контроль: без тега отчёт корректен, то есть таблица действительно создана.
+	if got := validateComment(testMarker + "\n\n" + previousTable +
+		testHeader + "\n" + testDelimiter + "\n" + finding + "\n"); len(got) != 0 {
+		t.Fatalf("фикстура не изолирует переход: без тега %q", got)
+	}
 	report := testMarker + "\n\n" + previousTable + "<span>\n" +
 		testHeader + "\n" + testDelimiter + "\n" + finding + "\n"
 	problems := validateComment(report)

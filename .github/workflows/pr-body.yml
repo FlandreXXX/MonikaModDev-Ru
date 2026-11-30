@@ -13,6 +13,12 @@ permissions:
   pull-requests: read
   issues: read
 
+# Перекрывающиеся запуски одного PR отменяют друг друга: успех фиксирует только
+# последний запуск, начатый для самого свежего события.
+concurrency:
+  group: pr-body-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   pr-body:
     # Стабильное имя проверки: не переименовывать без согласования.
@@ -40,11 +46,25 @@ jobs:
       - name: Тесты линтера описания PR
         run: go test .github/scripts/pr-body-lint/main.go .github/scripts/pr-body-lint/main_test.go
 
-      # Вход проверки — снимок события pull_request, а не запрос актуального
-      # удалённого описания. Описание читает сам линтер из файла события;
-      # подстановка описания в командную оболочку не используется.
-      - name: Проверить описание из снимка события
-        run: go run .github/scripts/pr-body-lint/main.go --event-file "$GITHUB_EVENT_PATH"
+      # Снимок события даёт номер PR и проверку исключений, а текст описания
+      # читается текущим: повторный запуск прежнего события не должен
+      # подтверждать описание, которое уже изменено. Предустановленный gh пишет
+      # ответ в файл, поэтому тело описания не попадает в командную оболочку.
+      - name: Прочитать текущее описание PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          gh api --method GET \
+            --header 'X-GitHub-Api-Version: 2022-11-28' \
+            "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
+            --jq '.body // ""' > "$RUNNER_TEMP/pr-body.md"
+
+      # Проверяется текущее описание, а не текст из снимка события: иначе
+      # повторный запуск старого события подтверждал бы устаревший текст.
+      - name: Проверить текущее описание PR
+        run: go run .github/scripts/pr-body-lint/main.go --event-file "$GITHUB_EVENT_PATH" --current-body-file "$RUNNER_TEMP/pr-body.md"
 
       - name: Тесты линтера отчёта CodeRabbit
         run: go test .github/scripts/coderabbit-comment-lint/main.go .github/scripts/coderabbit-comment-lint/main_test.go
