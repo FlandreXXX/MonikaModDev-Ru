@@ -6,6 +6,23 @@
 
 Исторический процесс разработки описан в [руководстве по проверкам оригинального MAS](https://github.com/Monika-After-Story/MonikaModDev/wiki/Testing-Flow-and-Bug-Testing).
 
+## Проверка PowerShell-скриптов
+
+Установи официальный PSScriptAnalyzer из PowerShell Gallery в профиль текущего пользователя. Для воспроизводимого прогона используй версию 1.25.0. [Документация Microsoft](https://learn.microsoft.com/powershell/utility-modules/psscriptanalyzer/overview)
+
+```powershell
+Install-PSResource -Name PSScriptAnalyzer -Version 1.25.0 -Repository PSGallery -Scope CurrentUser
+```
+
+Из корня репозитория запусти анализ отслеживаемых файлов `.ps1`. [Настройки анализатора](PSScriptAnalyzerSettings.psd1) сохраняют штатные правила и добавляют проверку синтаксиса для минимальной версии стенда PowerShell 7.2.
+
+```powershell
+Import-Module PSScriptAnalyzer -RequiredVersion 1.25.0
+git ls-files -- '*.ps1' | ForEach-Object {
+    Invoke-ScriptAnalyzer -Path $_ -Settings ./PSScriptAnalyzerSettings.psd1
+}
+```
+
 ## Базовый игровой прогон на Windows
 
 Выполни проверки и запусти игру с новым профилем по инструкции в README. Зафиксируй HEAD из `paths.txt` и наличие рабочих правок. Используй вымышленное имя игрока. [Команды запуска](README.md#как-запустить-monikamoddev-ru-из-исходников-на-windows)
