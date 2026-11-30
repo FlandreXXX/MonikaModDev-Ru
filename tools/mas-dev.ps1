@@ -154,21 +154,24 @@ try {
     if ($LASTEXITCODE -ne 0) {
         throw 'Не удалось определить ревизию исходников.'
     }
-    # Рабочие правки и новые неигнорируемые файлы должны попасть в проверку.
-    $paths = git -C $repo -c core.quotepath=false ls-files --cached --others --exclude-standard -- 'Monika After Story/game/'
+    $paths = @(git -C $repo -c core.quotepath=false ls-files --cached -- 'Monika After Story/')
     if ($LASTEXITCODE -ne 0) {
-        throw 'Не удалось получить список файлов игры.'
+        throw 'Не удалось получить список отслеживаемых файлов проекта.'
     }
-    $prefix = 'Monika After Story/game/'
+    $paths += @(git -C $repo -c core.quotepath=false ls-files --others --exclude-standard -- 'Monika After Story/game/')
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Не удалось получить список новых файлов игры.'
+    }
+    $prefix = 'Monika After Story/'
     foreach ($path in $paths) {
         $relative = $path.Substring($prefix.Length)
         if ($relative -match '(^|/)(saves|cache)(/|$)|\.(rpyc|rpymc|pyc|pyo|rpa)$|(^|/)api_keys\.json$') {
             continue
         }
-        $from = Join-Path $source "game/$relative"
+        $from = Join-Path $source $relative
         if (Test-Path -LiteralPath $from -PathType Leaf) {
             Assert-LocalPath $from
-            $to = Join-Path $game $relative
+            $to = Join-Path $project $relative
             [void] [IO.Directory]::CreateDirectory((Split-Path -Parent $to))
             [IO.File]::Copy($from, $to)
         }
