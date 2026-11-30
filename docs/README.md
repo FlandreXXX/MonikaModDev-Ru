@@ -8,10 +8,10 @@
 | Карта исходников, сохранения, расширения, Git и Windows | [Индекс контекста](../.codex/context/INDEX.md) |
 | Установка и вопросы об оригинальном MAS | [FAQ.md](../FAQ.md) |
 | Права на материалы и распространение | [Правила использования](materials.md) |
-| Правила общения и авторство | [Кодекс](../CODE_OF_CONDUCT.md), [авторы](../CREDITS.md) |
+| Авторы проекта | [CREDITS.md](../CREDITS.md) |
 
 ## Происхождение и состояние документов
 
-Агентская инфраструктура адаптирована из [Anki Deck Toolkit](https://github.com/Flandre-Scarlet-the-best/anki-deck-toolkit). Условия исходного проекта опубликованы в [лицензии Anki Deck Toolkit](https://github.com/Flandre-Scarlet-the-best/anki-deck-toolkit/blob/main/LICENSE). Источником процедур был его локальный каталог `.agents/skills`. Сопоставление описаний PR и отчётов CodeRabbit выполнено по Go-валидаторам из локального `.github/scripts` референса. Установка этих валидаторов и подключение проверок GitHub остаются отдельной задачей.
+Агентские процедуры и валидаторы перенесены из [Anki Deck Toolkit](https://github.com/Flandre-Scarlet-the-best/anki-deck-toolkit). Точки входа и порядок проверки описаны в [контексте проверок MAS](../.codex/context/verification.md).
 
 Текстовые руководства адаптированы из [оригинального MAS](https://github.com/Monika-After-Story/MonikaModDev). Унаследованные [руководство разработчика в PDF](howtomasdev.pdf), [инструкция по persistent в PDF](windows-howtopersist.pdf) и скриншоты руководств в [этом каталоге](./) содержат английский текст или интерфейс. Они сохраняются как исторические материалы. Для перевода нужна отдельная редактура изображений и PDF. Пути и актуальные команды проверяй по исходникам и контексту проекта.
