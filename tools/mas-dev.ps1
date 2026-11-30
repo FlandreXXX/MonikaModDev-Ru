@@ -1,5 +1,5 @@
-#Requires -Version 7.2
-[CmdletBinding()]
+﻿#Requires -Version 7.2
+[CmdletBinding(SupportsShouldProcess)]
 param(
     [Parameter(Mandatory)]
     [string] $DdlcPath,
@@ -7,8 +7,9 @@ param(
     [ValidateSet('Check', 'Compile', 'Lint', 'Run')]
     [string] $Action = 'Check',
 
+    [Alias('Profile')]
     [ValidatePattern('\A[a-zA-Z0-9][a-zA-Z0-9_-]{0,23}\z')]
-    [string] $Profile = 'default'
+    [string] $ProfileName = 'default'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -25,9 +26,14 @@ function Assert-LocalPath([string] $Path) {
     }
 }
 
-function New-LocalDirectory([string] $Path) {
+function New-LocalDirectory {
+    [CmdletBinding(SupportsShouldProcess)]
+    param([string] $Path)
+
     Assert-LocalPath $Path
-    [IO.Directory]::CreateDirectory($Path).FullName
+    if ($PSCmdlet.ShouldProcess($Path, 'Создать или использовать каталог стенда')) {
+        [IO.Directory]::CreateDirectory($Path).FullName
+    }
 }
 
 function Invoke-SdkPython([string] $Name, [string[]] $Arguments) {
@@ -58,7 +64,7 @@ function Invoke-SdkPython([string] $Name, [string[]] $Arguments) {
     try {
         $stderr = [IO.FileStream]::new((Join-Path $output "$Name.stderr.log"), 'CreateNew', 'Write', 'Read', 1)
         try {
-            Write-Host "Ren'Py/Python — $Name"
+            Write-Information "Ren'Py/Python — $Name" -InformationAction Continue
             $process = [Diagnostics.Process]::Start($start)
             try {
                 $copyOut = $process.StandardOutput.BaseStream.CopyToAsync($stdout)
@@ -95,11 +101,15 @@ $archives = foreach ($name in 'audio', 'images', 'scripts', 'fonts') {
     $file
 }
 
+if (-not $PSCmdlet.ShouldProcess($repo, "Подготовить стенд MAS и выполнить $Action")) {
+    return
+}
+
 $local = New-LocalDirectory (Join-Path $repo '.local/mas-dev')
 $id = [guid]::NewGuid().ToString('N').Substring(0, 12)
 $sdk = Join-Path $local 'sdk'
 $output = New-LocalDirectory (Join-Path $repo ".artifacts/mas-dev/$id")
-Write-Host "Диагностика: $output"
+Write-Information "Диагностика: $output" -InformationAction Continue
 Assert-LocalPath $sdk
 if (-not (Test-Path -LiteralPath $sdk)) {
     $install = New-LocalDirectory (Join-Path $local "install-$id")
@@ -133,7 +143,7 @@ $game = New-LocalDirectory (Join-Path $project 'game')
 $temp = New-LocalDirectory (Join-Path $work 'tmp')
 $profileRoot = $work
 if ($Action -eq 'Run') {
-    $profileRoot = New-LocalDirectory (Join-Path $local "profiles/$Profile")
+    $profileRoot = New-LocalDirectory (Join-Path $local "profiles/$ProfileName")
 }
 $appData = New-LocalDirectory (Join-Path $profileRoot 'AppData')
 $lockPath = Join-Path $profileRoot '.lock'
@@ -206,7 +216,7 @@ init -978 python in mas_dev_paths:
 
     "HEAD=$revision", "project=$project", "profile=$appData", "savedir=$savedir" |
         Set-Content -LiteralPath (Join-Path $output 'paths.txt')
-    Write-Host "Рабочая копия: $project"
+    Write-Information "Рабочая копия: $project" -InformationAction Continue
     Invoke-SdkPython 'version' @($engine, '--version')
     $reportedVersion = Get-Content -LiteralPath (Join-Path $output 'version.stderr.log') -Raw
     if ([string] $reportedVersion -notmatch "\ARen'Py 6\.99\.12\.4\.2187\s*\z") {
