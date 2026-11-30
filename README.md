@@ -4,22 +4,23 @@ MonikaModDev-Ru — форк Monika After Story для бесплатной Doki
 
 ![Логотип Monika After Story](Monika%20After%20Story/game/mod_assets/menu_new.png)
 
-## Как установить MonikaModDev-Ru на Windows
+## Как запустить MonikaModDev-Ru из исходников на Windows
 
-Готового установщика или архива форка пока нет. Для локальной установки нужен ZIP, собранный из исходников MonikaModDev-Ru. Ниже порядок подготовки по конфигурации проекта. Сборку и запуск на Windows ещё предстоит проверить.
+Для локальной разработки нужны Git, PowerShell 7.2 или новее и установленная оригинальная DDLC. Стенд использует нативный SDK Ren’Py **6.99.12.4** со встроенным Python 2.7.
 
-1. Подготовьте отдельную чистую копию бесплатной DDLC. Мод рассчитан на прохождение после финала оригинальной игры. [Сайт DDLC](https://ddlc.moe/)
-2. Скачайте исходники форка из ветки `personal/stable`.
+Мод рассчитан на прохождение после финала оригинальной игры. Укажите фактический каталог вашей установки DDLC. [Сайт DDLC](https://ddlc.moe/)
 
-   ```powershell
-   git clone --branch personal/stable --single-branch https://github.com/FlandreXXX/MonikaModDev-Ru.git
-   ```
+```powershell
+git clone --branch personal/stable --single-branch https://github.com/FlandreXXX/MonikaModDev-Ru.git
+Set-Location MonikaModDev-Ru
+$ddlc = 'C:\Program Files (x86)\Steam\steamapps\common\Doki Doki Literature Club'
+pwsh -NoProfile -File tools/mas-dev.ps1 -DdlcPath $ddlc
+pwsh -NoProfile -File tools/mas-dev.ps1 -DdlcPath $ddlc -Action Run -Profile smoke
+```
 
-3. Для сборки подготовьте SDK Ren’Py **6.99.12.4** и отдельную рабочую копию каталога `Monika After Story/` из клона. Из своей установки DDLC поместите `audio.rpa`, `images.rpa`, `scripts.rpa` и `fonts.rpa` в `game/` рабочей копии. Эти файлы нужны проекту при запуске. [SDK Ren’Py](https://www.renpy.org/release/6.99.12) · [Проверка архивов в исходниках](Monika%20After%20Story/game/splash.rpy)
-4. В лаунчере SDK выберите подготовленный проект и в разделе **Build Distributions** выберите пакет **DDLC Compatible Mod**. Проект задаёт его как ZIP со скомпилированными сценариями и ресурсами мода. [Конфигурация пакета](Monika%20After%20Story/game/options.rpy)
-5. Распакуйте содержимое собранного ZIP в папку с `DDLC.exe` отдельной чистой копии DDLC. Файлы мода должны попасть в её каталог `game/`. Запустите `DDLC.exe` из этой копии.
+При первом вызове скрипт скачивает официальный SDK и сверяет SHA-256. Следующие вызовы используют установленный SDK. Каждый вызов подготавливает свежую рабочую копию из текущих файлов форка и ресурсов DDLC. Повторите команду после правок. Для продолжения игры укажите тот же профиль. Для чистого начала выберите новое имя.
 
-При тестировании изолируйте две поверхности состояния игры, а не только каталог MAS. Запись идёт в `%APPDATA%\RenPy\Monika After Story`, а при первом запуске мод дополнительно ищет сохранения DDLC в общем каталоге `%APPDATA%\RenPy\` независимо от того, из какой копии игры он запущен. Отдельная копия игры и отдельный каталог сохранений MAS личный профиль не защищают, а отказ от импорта не отменяет поиск. [Рабочая среда Windows](.codex/context/windows.md) · [Сохранения](.codex/context/persistence.md)
+Скрипт выводит пути к рабочей копии и диагностике. [Рабочая среда Windows](.codex/context/windows.md) · [Базовый игровой прогон](TESTING.md)
 
 ## Что есть в форке
 
